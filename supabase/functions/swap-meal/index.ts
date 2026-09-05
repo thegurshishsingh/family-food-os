@@ -24,34 +24,52 @@ serve(async (req) => {
       global: { headers: { Authorization: authHeader } },
     });
 
-    const { data: { user }, error: authError } = await userClient.auth.getUser();
+    const {
+      data: { user },
+      error: authError,
+    } = await userClient.auth.getUser();
     if (authError || !user) throw new Error("Unauthorized");
 
     const { plan_day_id, household_id, action, selected_meal } = await req.json();
     if (!plan_day_id || !household_id) throw new Error("plan_day_id and household_id required");
 
-    // Verify ownership
-    const { data: household } = await supabaseClient
+    // Resolve resources with the caller's permissions before any AI call or write.
+    const { data: household, error: householdError } = await userClient
       .from("households")
       .select("*")
       .eq("id", household_id)
       .eq("owner_id", user.id)
       .single();
-    if (!household) throw new Error("Household not found");
 
-    // Get the current day
-    const { data: currentDay } = await supabaseClient
+    const unavailable = () =>
+      new Response(JSON.stringify({ error: "Meal not found or not accessible" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    if (householdError || !household) return unavailable();
+
+    const { data: currentDay, error: dayError } = await userClient
       .from("plan_days")
       .select("*")
       .eq("id", plan_day_id)
       .single();
-    if (!currentDay) throw new Error("Plan day not found");
+    if (dayError || !currentDay) return unavailable();
+
+    // The requested meal must belong to the household verified above.
+    const { data: currentPlan, error: planError } = await userClient
+      .from("weekly_plans")
+      .select("id")
+      .eq("id", currentDay.plan_id)
+      .eq("household_id", household.id)
+      .single();
+    if (planError || !currentPlan) return unavailable();
 
     // ── ACTION: preview ── infer ingredients/nutrition for a custom meal WITHOUT saving
     if (action === "preview" && selected_meal) {
       if (!lovableApiKey) {
         return new Response(JSON.stringify({ error: "AI not configured" }), {
-          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
       try {
@@ -62,7 +80,8 @@ serve(async (req) => {
         });
       } catch (err: any) {
         return new Response(JSON.stringify({ error: err.message || "Preview failed" }), {
-          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
     }
@@ -178,7 +197,10 @@ serve(async (req) => {
         if (toInsert.length > 0) {
           const { error: insertErr } = await supabaseClient.from("grocery_items").insert(toInsert);
           if (insertErr) console.error(`[swap-meal] Failed to insert groceries:`, insertErr.message);
-          else console.log(`[swap-meal] Inserted ${toInsert.length} new + merged ${incomingByKey.size - toInsert.length} existing`);
+          else
+            console.log(
+              `[swap-meal] Inserted ${toInsert.length} new + merged ${incomingByKey.size - toInsert.length} existing`,
+            );
         } else {
           console.log(`[swap-meal] All ${incomingByKey.size} ingredients merged into existing grocery rows`);
         }
@@ -195,9 +217,9 @@ serve(async (req) => {
       .select("meal_name, meal_mode")
       .eq("plan_id", currentDay.plan_id);
 
-    const otherMeals = allDays
-      ?.filter((d: any) => d.meal_name && d.meal_name !== currentDay.meal_name)
-      .map((d: any) => d.meal_name) || [];
+    const otherMeals =
+      allDays?.filter((d: any) => d.meal_name && d.meal_name !== currentDay.meal_name).map((d: any) => d.meal_name) ||
+      [];
 
     const { data: preferences } = await supabaseClient
       .from("household_preferences")
@@ -221,7 +243,9 @@ serve(async (req) => {
         dislikeCounts[f.meal_name] = (dislikeCounts[f.meal_name] || 0) + 1;
       }
     }
-    const hardExcludeMeals = Object.entries(dislikeCounts).filter(([_, c]) => c >= 2).map(([n]) => n);
+    const hardExcludeMeals = Object.entries(dislikeCounts)
+      .filter(([_, c]) => c >= 2)
+      .map(([n]) => n);
     const dislikedMeals = Object.keys(dislikeCounts);
 
     const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -236,16 +260,26 @@ serve(async (req) => {
         preferences?.cuisines_liked?.length ? `Preferred cuisines: ${preferences.cuisines_liked.join(", ")}.` : "",
         preferences?.allergies?.length ? `ALLERGIES (must avoid): ${preferences.allergies.join(", ")}.` : "",
         preferences?.dietary_preferences?.length ? `Dietary: ${preferences.dietary_preferences.join(", ")}.` : "",
-        preferences?.foods_to_avoid?.length ? `FOODS TO AVOID (the family does not eat these — never include them in any meal): ${preferences.foods_to_avoid.join(", ")}.` : "",
-        hardExcludeMeals.length ? `🚫 HARD EXCLUDE — Family disliked these 2+ times in the last 28 days. DO NOT suggest these or close variations: ${hardExcludeMeals.join(", ")}.` : "",
-        dislikedMeals.filter(m => !hardExcludeMeals.includes(m)).length ? `Soft-avoid (recently disliked once): ${dislikedMeals.filter(m => !hardExcludeMeals.includes(m)).join(", ")}.` : "",
+        preferences?.foods_to_avoid?.length
+          ? `FOODS TO AVOID (the family does not eat these — never include them in any meal): ${preferences.foods_to_avoid.join(", ")}.`
+          : "",
+        hardExcludeMeals.length
+          ? `🚫 HARD EXCLUDE — Family disliked these 2+ times in the last 28 days. DO NOT suggest these or close variations: ${hardExcludeMeals.join(", ")}.`
+          : "",
+        dislikedMeals.filter((m) => !hardExcludeMeals.includes(m)).length
+          ? `Soft-avoid (recently disliked once): ${dislikedMeals.filter((m) => !hardExcludeMeals.includes(m)).join(", ")}.`
+          : "",
         `Meal mode: ${currentDay.meal_mode}.`,
-        preferences?.cooking_time_tolerance ? `Cooking time tolerance: ${preferences.cooking_time_tolerance}. Match the replacement meal's prep time to this preference.` : "",
+        preferences?.cooking_time_tolerance
+          ? `Cooking time tolerance: ${preferences.cooking_time_tolerance}. Match the replacement meal's prep time to this preference.`
+          : "",
         `NUTRITION (PER SINGLE SERVING): SUM each ingredient's contribution — do not guess round numbers. Reference (cooked, per 100g): chicken breast 31g protein/165cal; chicken thigh 26g/209cal; ground beef 26g/250cal; salmon 22g/208cal; tofu 17g/144cal; canned chickpeas/beans drained 7g protein+7g fiber/120cal/20g carbs; cooked rice 2.7g/130cal/28g carbs; cooked pasta 6g/158cal/31g carbs; cheese 25g/400cal; olive oil 1 tbsp 14g fat/120cal. Conversions: 1 oz ≈ 28g (so 5 oz chicken ≈ 43g protein; 7.5 oz canned chickpeas ≈ 15g protein). Sanity check: any meal with ≥4 oz meat AND a legume/grain side must show 35g+ protein. Always include fiber_g.`,
         `IMPORTANT — Ingredient quantities must be for ONE SINGLE SERVING. Use sensible units (e.g. "1" chicken breast, "0.5" lb, "1" cup, "2" tbsp). Keep units in the "unit" field, numeric amounts in "quantity".`,
         `Provide detailed step-by-step cooking instructions with 6-10 steps.`,
         `IMPORTANT: Make the three suggestions varied — different cuisines or styles so the user has a real choice.`,
-      ].filter(Boolean).join("\n");
+      ]
+        .filter(Boolean)
+        .join("\n");
 
       const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
         method: "POST",
@@ -256,57 +290,71 @@ serve(async (req) => {
         body: JSON.stringify({
           model: "google/gemini-3-flash-preview",
           messages: [
-            { role: "system", content: "You are a family meal planning assistant. Return ONLY valid JSON, no markdown." },
+            {
+              role: "system",
+              content: "You are a family meal planning assistant. Return ONLY valid JSON, no markdown.",
+            },
             { role: "user", content: prompt },
           ],
-          tools: [{
-            type: "function",
-            function: {
-              name: "suggest_meals",
-              description: "Suggest three replacement meals with recipes",
-              parameters: {
-                type: "object",
-                properties: {
-                  meals: {
-                    type: "array",
-                    description: "Array of exactly 3 meal suggestions",
-                    items: {
-                      type: "object",
-                      properties: {
-                        meal_name: { type: "string" },
-                        meal_description: { type: "string" },
-                        cuisine_type: { type: "string" },
-                        prep_time_minutes: { type: "number" },
-                        calories: { type: "number" },
-                        protein_g: { type: "number" },
-                        carbs_g: { type: "number" },
-                        fat_g: { type: "number" },
-                        fiber_g: { type: "number" },
-                        ingredients: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              name: { type: "string" },
-                              quantity: { type: "string" },
-                              unit: { type: "string" },
+          tools: [
+            {
+              type: "function",
+              function: {
+                name: "suggest_meals",
+                description: "Suggest three replacement meals with recipes",
+                parameters: {
+                  type: "object",
+                  properties: {
+                    meals: {
+                      type: "array",
+                      description: "Array of exactly 3 meal suggestions",
+                      items: {
+                        type: "object",
+                        properties: {
+                          meal_name: { type: "string" },
+                          meal_description: { type: "string" },
+                          cuisine_type: { type: "string" },
+                          prep_time_minutes: { type: "number" },
+                          calories: { type: "number" },
+                          protein_g: { type: "number" },
+                          carbs_g: { type: "number" },
+                          fat_g: { type: "number" },
+                          fiber_g: { type: "number" },
+                          ingredients: {
+                            type: "array",
+                            items: {
+                              type: "object",
+                              properties: {
+                                name: { type: "string" },
+                                quantity: { type: "string" },
+                                unit: { type: "string" },
+                              },
+                              required: ["name", "quantity"],
                             },
-                            required: ["name", "quantity"],
+                          },
+                          instructions: {
+                            type: "array",
+                            items: { type: "string" },
                           },
                         },
-                        instructions: {
-                          type: "array",
-                          items: { type: "string" },
-                        },
+                        required: [
+                          "meal_name",
+                          "meal_description",
+                          "calories",
+                          "protein_g",
+                          "carbs_g",
+                          "fat_g",
+                          "ingredients",
+                          "instructions",
+                        ],
                       },
-                      required: ["meal_name", "meal_description", "calories", "protein_g", "carbs_g", "fat_g", "ingredients", "instructions"],
                     },
                   },
+                  required: ["meals"],
                 },
-                required: ["meals"],
               },
             },
-          }],
+          ],
           tool_choice: { type: "function", function: { name: "suggest_meals" } },
         }),
       });
@@ -315,7 +363,8 @@ serve(async (req) => {
         const status = aiResponse.status;
         if (status === 429) {
           return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }), {
-            status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 429,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
         throw new Error(`AI gateway error: ${status}`);
@@ -330,9 +379,81 @@ serve(async (req) => {
     } else {
       // Fallback mock
       suggestions = [
-        { meal_name: "Honey Garlic Chicken", meal_description: "Sweet and savory chicken thighs with steamed rice", cuisine_type: "Asian", prep_time_minutes: 25, calories: 550, protein_g: 35, carbs_g: 50, fat_g: 20, fiber_g: 4, ingredients: [{ name: "chicken thighs", quantity: "2", unit: "pieces" }, { name: "honey", quantity: "2", unit: "tbsp" }, { name: "garlic", quantity: "3", unit: "cloves" }, { name: "soy sauce", quantity: "2", unit: "tbsp" }, { name: "rice", quantity: "1", unit: "cup" }], instructions: ["Season chicken thighs with salt and pepper.", "Mix honey, minced garlic, and soy sauce.", "Pan-sear chicken 5 min per side.", "Pour sauce over and simmer 10 min.", "Serve over steamed rice."] },
-        { meal_name: "Black Bean Tacos", meal_description: "Vegetarian tacos with fresh salsa and avocado", cuisine_type: "Mexican", prep_time_minutes: 15, calories: 480, protein_g: 18, carbs_g: 58, fat_g: 16, fiber_g: 12, ingredients: [{ name: "black beans", quantity: "1", unit: "can" }, { name: "corn tortillas", quantity: "4", unit: "pieces" }, { name: "avocado", quantity: "1", unit: "whole" }, { name: "salsa", quantity: "0.5", unit: "cup" }, { name: "lime", quantity: "1", unit: "whole" }], instructions: ["Heat black beans with cumin and chili powder.", "Warm tortillas.", "Dice avocado.", "Assemble tacos with beans, avocado, and salsa.", "Squeeze lime on top."] },
-        { meal_name: "Lemon Herb Salmon", meal_description: "Baked salmon with roasted vegetables", cuisine_type: "Mediterranean", prep_time_minutes: 30, calories: 520, protein_g: 40, carbs_g: 25, fat_g: 28, fiber_g: 6, ingredients: [{ name: "salmon fillet", quantity: "1", unit: "piece" }, { name: "lemon", quantity: "1", unit: "whole" }, { name: "broccoli", quantity: "1", unit: "cup" }, { name: "olive oil", quantity: "1", unit: "tbsp" }, { name: "herbs de provence", quantity: "1", unit: "tsp" }], instructions: ["Preheat oven to 400°F.", "Season salmon with lemon, olive oil, and herbs.", "Toss broccoli with olive oil and salt.", "Bake salmon and broccoli together 20 min.", "Serve with lemon wedges."] },
+        {
+          meal_name: "Honey Garlic Chicken",
+          meal_description: "Sweet and savory chicken thighs with steamed rice",
+          cuisine_type: "Asian",
+          prep_time_minutes: 25,
+          calories: 550,
+          protein_g: 35,
+          carbs_g: 50,
+          fat_g: 20,
+          fiber_g: 4,
+          ingredients: [
+            { name: "chicken thighs", quantity: "2", unit: "pieces" },
+            { name: "honey", quantity: "2", unit: "tbsp" },
+            { name: "garlic", quantity: "3", unit: "cloves" },
+            { name: "soy sauce", quantity: "2", unit: "tbsp" },
+            { name: "rice", quantity: "1", unit: "cup" },
+          ],
+          instructions: [
+            "Season chicken thighs with salt and pepper.",
+            "Mix honey, minced garlic, and soy sauce.",
+            "Pan-sear chicken 5 min per side.",
+            "Pour sauce over and simmer 10 min.",
+            "Serve over steamed rice.",
+          ],
+        },
+        {
+          meal_name: "Black Bean Tacos",
+          meal_description: "Vegetarian tacos with fresh salsa and avocado",
+          cuisine_type: "Mexican",
+          prep_time_minutes: 15,
+          calories: 480,
+          protein_g: 18,
+          carbs_g: 58,
+          fat_g: 16,
+          fiber_g: 12,
+          ingredients: [
+            { name: "black beans", quantity: "1", unit: "can" },
+            { name: "corn tortillas", quantity: "4", unit: "pieces" },
+            { name: "avocado", quantity: "1", unit: "whole" },
+            { name: "salsa", quantity: "0.5", unit: "cup" },
+            { name: "lime", quantity: "1", unit: "whole" },
+          ],
+          instructions: [
+            "Heat black beans with cumin and chili powder.",
+            "Warm tortillas.",
+            "Dice avocado.",
+            "Assemble tacos with beans, avocado, and salsa.",
+            "Squeeze lime on top.",
+          ],
+        },
+        {
+          meal_name: "Lemon Herb Salmon",
+          meal_description: "Baked salmon with roasted vegetables",
+          cuisine_type: "Mediterranean",
+          prep_time_minutes: 30,
+          calories: 520,
+          protein_g: 40,
+          carbs_g: 25,
+          fat_g: 28,
+          fiber_g: 6,
+          ingredients: [
+            { name: "salmon fillet", quantity: "1", unit: "piece" },
+            { name: "lemon", quantity: "1", unit: "whole" },
+            { name: "broccoli", quantity: "1", unit: "cup" },
+            { name: "olive oil", quantity: "1", unit: "tbsp" },
+            { name: "herbs de provence", quantity: "1", unit: "tsp" },
+          ],
+          instructions: [
+            "Preheat oven to 400°F.",
+            "Season salmon with lemon, olive oil, and herbs.",
+            "Toss broccoli with olive oil and salt.",
+            "Bake salmon and broccoli together 20 min.",
+            "Serve with lemon wedges.",
+          ],
+        },
       ];
     }
 
@@ -343,7 +464,14 @@ serve(async (req) => {
         s.ingredients,
         1,
       );
-      return { ...s, calories: m.calories || s.calories, protein_g: m.protein_g || s.protein_g, carbs_g: m.carbs_g || s.carbs_g, fat_g: m.fat_g || s.fat_g, fiber_g: m.fiber_g || s.fiber_g };
+      return {
+        ...s,
+        calories: m.calories || s.calories,
+        protein_g: m.protein_g || s.protein_g,
+        carbs_g: m.carbs_g || s.carbs_g,
+        fat_g: m.fat_g || s.fat_g,
+        fiber_g: m.fiber_g || s.fiber_g,
+      };
     });
 
     // Return suggestions without saving — user picks one
@@ -361,14 +489,53 @@ serve(async (req) => {
 
 function categorizeIngredient(name: string): string {
   const n = name.toLowerCase();
-  const produce = ["lettuce", "tomato", "onion", "garlic", "pepper", "carrot", "broccoli", "spinach", "potato", "avocado", "lime", "lemon", "cilantro", "cucumber", "zucchini", "mushroom", "celery", "ginger", "basil", "parsley", "corn", "cabbage", "kale", "bell pepper"];
-  const protein = ["chicken", "beef", "pork", "salmon", "shrimp", "tofu", "turkey", "fish", "sausage", "bacon", "lamb", "tuna", "egg"];
+  const produce = [
+    "lettuce",
+    "tomato",
+    "onion",
+    "garlic",
+    "pepper",
+    "carrot",
+    "broccoli",
+    "spinach",
+    "potato",
+    "avocado",
+    "lime",
+    "lemon",
+    "cilantro",
+    "cucumber",
+    "zucchini",
+    "mushroom",
+    "celery",
+    "ginger",
+    "basil",
+    "parsley",
+    "corn",
+    "cabbage",
+    "kale",
+    "bell pepper",
+  ];
+  const protein = [
+    "chicken",
+    "beef",
+    "pork",
+    "salmon",
+    "shrimp",
+    "tofu",
+    "turkey",
+    "fish",
+    "sausage",
+    "bacon",
+    "lamb",
+    "tuna",
+    "egg",
+  ];
   const dairy = ["cheese", "milk", "butter", "yogurt", "cream", "sour cream", "mozzarella", "parmesan"];
   const frozen = ["frozen", "ice cream"];
-  if (produce.some(p => n.includes(p))) return "produce";
-  if (protein.some(p => n.includes(p))) return "protein";
-  if (dairy.some(p => n.includes(p))) return "dairy";
-  if (frozen.some(p => n.includes(p))) return "frozen";
+  if (produce.some((p) => n.includes(p))) return "produce";
+  if (protein.some((p) => n.includes(p))) return "protein";
+  if (dairy.some((p) => n.includes(p))) return "dairy";
+  if (frozen.some((p) => n.includes(p))) return "frozen";
   return "pantry";
 }
 
@@ -376,7 +543,7 @@ function categorizeIngredient(name: string): string {
 // Keep keys lowercase, singular, descriptor-stripped — they're matched AFTER basic normalization.
 const INGREDIENT_ALIASES: Record<string, string> = {
   // Peppers
-  "capsicum": "bell pepper",
+  capsicum: "bell pepper",
   "red capsicum": "bell pepper",
   "green capsicum": "bell pepper",
   "yellow capsicum": "bell pepper",
@@ -386,25 +553,25 @@ const INGREDIENT_ALIASES: Record<string, string> = {
   "yellow bell pepper": "bell pepper",
   "orange bell pepper": "bell pepper",
   // Greens
-  "rocket": "arugula",
-  "coriander": "cilantro",
+  rocket: "arugula",
+  coriander: "cilantro",
   "coriander leaf": "cilantro",
   "fresh coriander": "cilantro",
   "spring onion": "scallion",
   "green onion": "scallion",
   // Squash
-  "courgette": "zucchini",
-  "aubergine": "eggplant",
-  "brinjal": "eggplant",
+  courgette: "zucchini",
+  aubergine: "eggplant",
+  brinjal: "eggplant",
   // Roots
-  "swede": "rutabaga",
+  swede: "rutabaga",
   // Tomato
-  "tomatoe": "tomato",
+  tomatoe: "tomato",
   "roma tomato": "tomato",
   "cherry tomato": "tomato",
   "plum tomato": "tomato",
   // Beans / legumes
-  "garbanzo": "chickpea",
+  garbanzo: "chickpea",
   "garbanzo bean": "chickpea",
   "chick pea": "chickpea",
   // Onion family
@@ -412,9 +579,9 @@ const INGREDIENT_ALIASES: Record<string, string> = {
   "white onion": "onion",
   "brown onion": "onion",
   "red onion": "onion",
-  "shallot": "shallot",
+  shallot: "shallot",
   // Cheeses
-  "parmigiano": "parmesan",
+  parmigiano: "parmesan",
   "parmigiano reggiano": "parmesan",
   "mozzarella cheese": "mozzarella",
   "cheddar cheese": "cheddar",
@@ -422,21 +589,21 @@ const INGREDIENT_ALIASES: Record<string, string> = {
   "spaghetti pasta": "spaghetti",
   "penne pasta": "penne",
   // Oils
-  "evoo": "olive oil",
+  evoo: "olive oil",
   "extra virgin olive oil": "olive oil",
   // Sauces
   "soya sauce": "soy sauce",
   "tomato passata": "tomato sauce",
-  "passata": "tomato sauce",
+  passata: "tomato sauce",
   // Meat
-  "mince": "ground beef",
+  mince: "ground beef",
   "minced beef": "ground beef",
   "beef mince": "ground beef",
   "minced pork": "ground pork",
   "minced chicken": "ground chicken",
   "minced turkey": "ground turkey",
-  "prawn": "shrimp",
-  "prawns": "shrimp",
+  prawn: "shrimp",
+  prawns: "shrimp",
   // Dairy
   "double cream": "heavy cream",
   "whipping cream": "heavy cream",
@@ -456,7 +623,8 @@ function normalizeIngredientName(name: string | null | undefined): string {
   // Strip trailing comma-clauses ("onion, finely diced")
   n = n.split(",")[0].trim();
   // Strip leading descriptors (repeat to catch stacked descriptors)
-  const descriptor = /^(fresh|dried|chopped|minced|diced|sliced|grated|shredded|whole|raw|cooked|ground|large|small|medium|extra|organic|ripe|frozen|baby|young|crushed|peeled|boneless|skinless|lean|free[- ]range)\s+/;
+  const descriptor =
+    /^(fresh|dried|chopped|minced|diced|sliced|grated|shredded|whole|raw|cooked|ground|large|small|medium|extra|organic|ripe|frozen|baby|young|crushed|peeled|boneless|skinless|lean|free[- ]range)\s+/;
   while (descriptor.test(n)) n = n.replace(descriptor, "");
   // Drop trailing simple plural
   if (n.endsWith("ies")) n = n.slice(0, -3) + "y";
@@ -480,30 +648,99 @@ function normalizeIngredientName(name: string | null | undefined): string {
 // ---- Unit conversion tables (to a canonical base per dimension)
 // Volume canonical: tbsp (1 cup = 16 tbsp, 1 tsp = 1/3 tbsp)
 const VOLUME_TO_TBSP: Record<string, number> = {
-  "tbsp": 1, "tablespoon": 1, "tablespoons": 1, "tbs": 1, "tbl": 1,
-  "tsp": 1 / 3, "teaspoon": 1 / 3, "teaspoons": 1 / 3,
-  "cup": 16, "cups": 16, "c": 16,
-  "fl oz": 2, "fluid ounce": 2, "fluid ounces": 2, "floz": 2,
-  "pint": 32, "pints": 32, "pt": 32,
-  "quart": 64, "quarts": 64, "qt": 64,
-  "gallon": 256, "gallons": 256, "gal": 256,
-  "ml": 0.0676, "milliliter": 0.0676, "milliliters": 0.0676, "millilitre": 0.0676,
-  "l": 67.628, "liter": 67.628, "liters": 67.628, "litre": 67.628, "litres": 67.628,
+  tbsp: 1,
+  tablespoon: 1,
+  tablespoons: 1,
+  tbs: 1,
+  tbl: 1,
+  tsp: 1 / 3,
+  teaspoon: 1 / 3,
+  teaspoons: 1 / 3,
+  cup: 16,
+  cups: 16,
+  c: 16,
+  "fl oz": 2,
+  "fluid ounce": 2,
+  "fluid ounces": 2,
+  floz: 2,
+  pint: 32,
+  pints: 32,
+  pt: 32,
+  quart: 64,
+  quarts: 64,
+  qt: 64,
+  gallon: 256,
+  gallons: 256,
+  gal: 256,
+  ml: 0.0676,
+  milliliter: 0.0676,
+  milliliters: 0.0676,
+  millilitre: 0.0676,
+  l: 67.628,
+  liter: 67.628,
+  liters: 67.628,
+  litre: 67.628,
+  litres: 67.628,
 };
 // Weight canonical: gram
 const WEIGHT_TO_G: Record<string, number> = {
-  "g": 1, "gram": 1, "grams": 1, "gm": 1,
-  "kg": 1000, "kilo": 1000, "kilogram": 1000, "kilograms": 1000,
-  "oz": 28.3495, "ounce": 28.3495, "ounces": 28.3495,
-  "lb": 453.592, "lbs": 453.592, "pound": 453.592, "pounds": 453.592,
+  g: 1,
+  gram: 1,
+  grams: 1,
+  gm: 1,
+  kg: 1000,
+  kilo: 1000,
+  kilogram: 1000,
+  kilograms: 1000,
+  oz: 28.3495,
+  ounce: 28.3495,
+  ounces: 28.3495,
+  lb: 453.592,
+  lbs: 453.592,
+  pound: 453.592,
+  pounds: 453.592,
 };
 // Count-style — kept as-is per unit
 const COUNT_UNITS = new Set([
-  "", "piece", "pieces", "pc", "clove", "cloves", "slice", "slices",
-  "can", "cans", "jar", "jars", "bunch", "bunches", "head", "heads",
-  "stalk", "stalks", "sprig", "sprigs", "pinch", "pinches", "dash", "dashes",
-  "package", "packages", "pkg", "packet", "packets", "stick", "sticks",
-  "leaf", "leaves", "ear", "ears", "fillet", "fillets", "breast", "breasts",
+  "",
+  "piece",
+  "pieces",
+  "pc",
+  "clove",
+  "cloves",
+  "slice",
+  "slices",
+  "can",
+  "cans",
+  "jar",
+  "jars",
+  "bunch",
+  "bunches",
+  "head",
+  "heads",
+  "stalk",
+  "stalks",
+  "sprig",
+  "sprigs",
+  "pinch",
+  "pinches",
+  "dash",
+  "dashes",
+  "package",
+  "packages",
+  "pkg",
+  "packet",
+  "packets",
+  "stick",
+  "sticks",
+  "leaf",
+  "leaves",
+  "ear",
+  "ears",
+  "fillet",
+  "fillets",
+  "breast",
+  "breasts",
 ]);
 
 function classifyUnit(unit: string): { dim: "volume" | "weight" | "count"; key: string; factor: number } {
@@ -543,7 +780,10 @@ function combineQuantities(parts: string[]): string {
 
   for (const p of cleaned) {
     const m = p.match(/^([\d.]+(?:\s*\/\s*[\d.]+)?)\s*(.*)$/);
-    if (!m) { unparsed.push(p); continue; }
+    if (!m) {
+      unparsed.push(p);
+      continue;
+    }
     let amount = 0;
     const numStr = m[1].replace(/\s/g, "");
     if (numStr.includes("/")) {
@@ -552,7 +792,10 @@ function combineQuantities(parts: string[]): string {
     } else {
       amount = parseFloat(numStr);
     }
-    if (isNaN(amount)) { unparsed.push(p); continue; }
+    if (isNaN(amount)) {
+      unparsed.push(p);
+      continue;
+    }
     const { dim, key, factor } = classifyUnit(m[2] || "");
     if (dim === "volume") volumeTbsp += amount * factor;
     else if (dim === "weight") weightG += amount * factor;
@@ -599,7 +842,9 @@ async function buildCustomRecipe(
     `Use distinct ingredients only — never list the same ingredient twice.`,
     `Ingredient quantities are PER SINGLE SERVING. Numeric amount in "quantity", unit in "unit" (cup, tbsp, tsp, lb, oz, piece, clove, etc.).`,
     `Provide 6-10 step instructions.`,
-  ].filter(Boolean).join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
@@ -607,42 +852,48 @@ async function buildCustomRecipe(
     body: JSON.stringify({
       model: "google/gemini-3-flash-preview",
       messages: [
-        { role: "system", content: "You are a recipe expert. Return ONLY valid JSON via the provided tool. Use real, specific grocery ingredient names with no duplicates." },
+        {
+          role: "system",
+          content:
+            "You are a recipe expert. Return ONLY valid JSON via the provided tool. Use real, specific grocery ingredient names with no duplicates.",
+        },
         { role: "user", content: prompt },
       ],
-      tools: [{
-        type: "function",
-        function: {
-          name: "build_recipe",
-          description: "Build a complete recipe from a meal name and optional description",
-          parameters: {
-            type: "object",
-            properties: {
-              cuisine_type: { type: "string" },
-              prep_time_minutes: { type: "number" },
-              calories: { type: "number" },
-              protein_g: { type: "number" },
-              carbs_g: { type: "number" },
-              fat_g: { type: "number" },
-              fiber_g: { type: "number" },
-              ingredients: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    name: { type: "string" },
-                    quantity: { type: "string" },
-                    unit: { type: "string" },
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "build_recipe",
+            description: "Build a complete recipe from a meal name and optional description",
+            parameters: {
+              type: "object",
+              properties: {
+                cuisine_type: { type: "string" },
+                prep_time_minutes: { type: "number" },
+                calories: { type: "number" },
+                protein_g: { type: "number" },
+                carbs_g: { type: "number" },
+                fat_g: { type: "number" },
+                fiber_g: { type: "number" },
+                ingredients: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      name: { type: "string" },
+                      quantity: { type: "string" },
+                      unit: { type: "string" },
+                    },
+                    required: ["name", "quantity"],
                   },
-                  required: ["name", "quantity"],
                 },
+                instructions: { type: "array", items: { type: "string" } },
               },
-              instructions: { type: "array", items: { type: "string" } },
+              required: ["calories", "protein_g", "carbs_g", "fat_g", "ingredients", "instructions"],
             },
-            required: ["calories", "protein_g", "carbs_g", "fat_g", "ingredients", "instructions"],
           },
         },
-      }],
+      ],
       tool_choice: { type: "function", function: { name: "build_recipe" } },
     }),
   });
@@ -664,7 +915,9 @@ async function buildCustomRecipe(
     const existing = seen.get(key);
     if (existing) {
       const part = ing.quantity ? `${ing.quantity}${ing.unit ? " " + ing.unit : ""}`.trim() : "";
-      const existingPart = existing.quantity ? `${existing.quantity}${existing.unit ? " " + existing.unit : ""}`.trim() : "";
+      const existingPart = existing.quantity
+        ? `${existing.quantity}${existing.unit ? " " + existing.unit : ""}`.trim()
+        : "";
       const merged = combineQuantities([existingPart, part].filter(Boolean));
       existing.quantity = merged;
       existing.unit = "";
@@ -675,7 +928,13 @@ async function buildCustomRecipe(
   built.ingredients = Array.from(seen.values());
 
   const macros = normalizeMacros(
-    { calories: built.calories, protein_g: built.protein_g, carbs_g: built.carbs_g, fat_g: built.fat_g, fiber_g: built.fiber_g },
+    {
+      calories: built.calories,
+      protein_g: built.protein_g,
+      carbs_g: built.carbs_g,
+      fat_g: built.fat_g,
+      fiber_g: built.fiber_g,
+    },
     built.ingredients,
     1,
   );
