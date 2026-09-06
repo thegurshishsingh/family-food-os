@@ -10,6 +10,7 @@ const corsHeaders = {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  let releaseAI: (() => Promise<void>) | undefined;
   try {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
@@ -22,14 +23,10 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const userClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-    const { data: claimsData, error: authError } = await userClient.auth.getClaims(
-      authHeader.replace("Bearer ", "")
-    );
+    const userClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: claimsData, error: authError } = await userClient.auth.getClaims(authHeader.replace("Bearer ", ""));
     if (authError || !claimsData?.claims) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
@@ -38,6 +35,9 @@ serve(async (req) => {
     }
 
     const { identity, lovedMeals, kidsInsights, rhythm, planCount, preferences, household } = await req.json();
+    const allowance = await reserveAI(userClient, "recommendations");
+    if (allowance instanceof Response) return allowance;
+    releaseAI = allowance;
 
     // Sanitize all client-supplied strings before interpolating them into the
     // AI prompt. Strip newlines/control chars (used to inject fake
@@ -52,7 +52,11 @@ serve(async (req) => {
     };
     const cleanList = (v: unknown, maxItems = 20, maxLen = 60): string =>
       Array.isArray(v)
-        ? v.slice(0, maxItems).map((x) => clean(x, maxLen)).filter(Boolean).join(", ")
+        ? v
+            .slice(0, maxItems)
+            .map((x) => clean(x, maxLen))
+            .filter(Boolean)
+            .join(", ")
         : "";
     const cleanNum = (v: unknown): string => {
       const n = Number(v);
@@ -100,7 +104,15 @@ serve(async (req) => {
 - Favorite cuisine: ${clean(identity?.favCuisine) || "unknown"}
 - Average prep time: ${identity?.avgPrep ? cleanNum(identity.avgPrep) + " minutes" : "unknown"}
 - Most common cook day: ${clean(identity?.mostCookedDay) || "unknown"}
-- Most loved meals: ${Array.isArray(lovedMeals) ? lovedMeals.slice(0, 20).map((m: any) => `${clean(m?.name, 60)} (loved ${cleanNum(m?.count)} times)`).filter((s) => s.trim().length > 0).join(", ") || "none yet" : "none yet"}
+- Most loved meals: ${
+        Array.isArray(lovedMeals)
+          ? lovedMeals
+              .slice(0, 20)
+              .map((m: any) => `${clean(m?.name, 60)} (loved ${cleanNum(m?.count)} times)`)
+              .filter((s) => s.trim().length > 0)
+              .join(", ") || "none yet"
+          : "none yet"
+      }
 - Kids insights: ${cleanList(kidsInsights, 20, 120) || "none yet"}
 - Takeout day: ${clean(rhythm?.takeoutDay) || "no pattern"}
 - Average cook nights: ${cleanNum(rhythm?.avgCook)}
@@ -117,6 +129,7 @@ serve(async (req) => {
     }
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      signal: AbortSignal.timeout(120_000),
       method: "POST",
       headers: {
         Authorization: `Bearer ${LOVABLE_API_KEY}`,
@@ -125,7 +138,11 @@ serve(async (req) => {
       body: JSON.stringify({
         model: "google/gemini-3-flash-preview",
         messages: [
-          { role: "system", content: "You are a family meal planning expert. Return only the recommendations as a JSON array of strings. No markdown, no code blocks, just a raw JSON array." },
+          {
+            role: "system",
+            content:
+              "You are a family meal planning expert. Return only the recommendations as a JSON array of strings. No markdown, no code blocks, just a raw JSON array.",
+          },
           { role: "user", content: prompt },
         ],
       }),
@@ -168,9 +185,45 @@ serve(async (req) => {
     });
   } catch (e) {
     console.error("generate-recommendations error:", e);
-    return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } finally {
+    await releaseAI?.();
   }
 });
+
+async function reserveAI(client: any, operation: string): Promise<Response | (() => Promise<void>)> {
+  const headers = { ...corsHeaders, "Content-Type": "application/json" };
+  try {
+    const { data, error } = await client.rpc("ffos_acquire_ai", { p_operation: operation });
+    if (error || !data) throw new Error("Quota unavailable");
+    if (data.allowed !== true) {
+      if (data.reason !== "busy" && data.reason !== "daily_limit") throw new Error("Invalid quota response");
+      const seconds = Math.max(1, Math.min(86400, Math.ceil(Number(data.retry_after) || 60)));
+      const message =
+        data.reason === "busy"
+          ? "An AI request is already running. Please wait and try again."
+          : "You've reached today's free AI limit. Your saved plans are still available. Limits reset at midnight UTC.";
+      return new Response(JSON.stringify({ error: message }), {
+        status: 429,
+        headers: { ...headers, "Retry-After": String(seconds) },
+      });
+    }
+    if (typeof data.token !== "string" || !data.token) throw new Error("Invalid quota token");
+    return async () => {
+      try {
+        const { error } = await client.rpc("ffos_release_ai", { p_token: data.token });
+        if (error) console.warn("[ai-quota] Release failed; lease will expire.");
+      } catch {
+        console.warn("[ai-quota] Release failed; lease will expire.");
+      }
+    };
+  } catch {
+    return new Response(JSON.stringify({ error: "AI is temporarily unavailable. Please try again shortly." }), {
+      status: 503,
+      headers: { ...headers, "Retry-After": "60" },
+    });
+  }
+}
