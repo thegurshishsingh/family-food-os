@@ -13,6 +13,7 @@ const corsHeaders = {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  let releaseAI: (() => Promise<void>) | undefined;
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -26,7 +27,10 @@ serve(async (req) => {
       global: { headers: { Authorization: authHeader } },
     });
 
-    const { data: { user }, error: authError } = await userClient.auth.getUser();
+    const {
+      data: { user },
+      error: authError,
+    } = await userClient.auth.getUser();
     if (authError || !user) throw new Error("Unauthorized");
 
     const { household_id, setup } = await req.json();
@@ -39,6 +43,11 @@ serve(async (req) => {
       .eq("owner_id", user.id)
       .single();
     if (!household) throw new Error("Household not found");
+    if (lovableApiKey) {
+      const allowance = await reserveAI(userClient, "plan");
+      if (allowance instanceof Response) return allowance;
+      releaseAI = allowance;
+    }
 
     const { data: preferences } = await supabaseClient
       .from("household_preferences")
@@ -49,7 +58,7 @@ serve(async (req) => {
     // Determine week_start based on partial vs full week or replan
     const isPartialWeek = setup?.partial_week?.startDay !== undefined;
     const isReplan = setup?.is_replan === true;
-    const monday = (isPartialWeek || isReplan) ? getCurrentMonday() : getNextMonday();
+    const monday = isPartialWeek || isReplan ? getCurrentMonday() : getNextMonday();
 
     const { data: context } = await supabaseClient
       .from("weekly_contexts")
@@ -154,15 +163,30 @@ serve(async (req) => {
     let checkinInsights: { tags: string[]; effort_level: string | null; day_of_week: number }[] = [];
     if (checkins?.length && allPlanDays.length) {
       const dayMap = new Map(allPlanDays.map((d: any) => [d.id, d]));
-      checkinInsights = checkins.map((c: any) => ({
-        tags: c.tags || [],
-        effort_level: c.effort_level,
-        day_of_week: (dayMap.get(c.plan_day_id) as any)?.day_of_week ?? -1,
-      })).filter((c: any) => c.day_of_week >= 0);
+      checkinInsights = checkins
+        .map((c: any) => ({
+          tags: c.tags || [],
+          effort_level: c.effort_level,
+          day_of_week: (dayMap.get(c.plan_day_id) as any)?.day_of_week ?? -1,
+        }))
+        .filter((c: any) => c.day_of_week >= 0);
     }
 
     const learningBlock = renderInsightsForPrompt(insights);
-    const prompt = buildPrompt(household, preferences, context, lovedMealsFinal, dislikedMealsFinal, hardExcludeMealsFinal, savedMeals || [], checkinInsights, setup) + "\n" + learningBlock;
+    const prompt =
+      buildPrompt(
+        household,
+        preferences,
+        context,
+        lovedMealsFinal,
+        dislikedMealsFinal,
+        hardExcludeMealsFinal,
+        savedMeals || [],
+        checkinInsights,
+        setup,
+      ) +
+      "\n" +
+      learningBlock;
 
     // Determine which days to generate
     const daysToGenerate = isPartialWeek
@@ -219,6 +243,7 @@ Every meal must be a REAL, specific recipe with a proper name. Recipes must be d
 
 Return ONLY valid JSON, no markdown.`;
       const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        signal: AbortSignal.timeout(120_000),
         method: "POST",
         headers: {
           Authorization: `Bearer ${lovableApiKey}`,
@@ -230,71 +255,90 @@ Return ONLY valid JSON, no markdown.`;
             { role: "system", content: systemPrompt },
             { role: "user", content: prompt },
           ],
-          tools: [{
-            type: "function",
-            function: {
-              name: "create_weekly_plan",
-              description: `Create a ${dayCountLabel} family meal plan`,
-              parameters: {
-                type: "object",
-                properties: {
-                  reality_score: { type: "number", description: "0-100 how realistic the plan is" },
-                  reality_message: { type: "string", description: "Brief message about the plan's feasibility" },
-                  days: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        day_of_week: { type: "number", description: "0=Monday through 6=Sunday" },
-                        meal_mode: { type: "string", enum: ["cook", "leftovers", "takeout", "dine_out", "emergency"] },
-                        meal_name: { type: "string" },
-                        meal_description: { type: "string" },
-                        cuisine_type: { type: "string" },
-                        prep_time_minutes: { type: "number" },
-                        calories: { type: "number" },
-                        protein_g: { type: "number" },
-                        carbs_g: { type: "number" },
-                        fat_g: { type: "number" },
-                        fiber_g: { type: "number" },
-                        notes: { type: "string" },
-                        takeout_budget: { type: "number" },
-                        ingredients: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              name: { type: "string" },
-                              quantity: { type: "string" },
-                              unit: { type: "string" },
+          tools: [
+            {
+              type: "function",
+              function: {
+                name: "create_weekly_plan",
+                description: `Create a ${dayCountLabel} family meal plan`,
+                parameters: {
+                  type: "object",
+                  properties: {
+                    reality_score: { type: "number", description: "0-100 how realistic the plan is" },
+                    reality_message: { type: "string", description: "Brief message about the plan's feasibility" },
+                    days: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          day_of_week: { type: "number", description: "0=Monday through 6=Sunday" },
+                          meal_mode: {
+                            type: "string",
+                            enum: ["cook", "leftovers", "takeout", "dine_out", "emergency"],
+                          },
+                          meal_name: { type: "string" },
+                          meal_description: { type: "string" },
+                          cuisine_type: { type: "string" },
+                          prep_time_minutes: { type: "number" },
+                          calories: { type: "number" },
+                          protein_g: { type: "number" },
+                          carbs_g: { type: "number" },
+                          fat_g: { type: "number" },
+                          fiber_g: { type: "number" },
+                          notes: { type: "string" },
+                          takeout_budget: { type: "number" },
+                          ingredients: {
+                            type: "array",
+                            items: {
+                              type: "object",
+                              properties: {
+                                name: { type: "string" },
+                                quantity: { type: "string" },
+                                unit: { type: "string" },
+                              },
+                              required: ["name", "quantity"],
                             },
-                            required: ["name", "quantity"],
+                          },
+                          instructions: {
+                            type: "array",
+                            items: { type: "string" },
                           },
                         },
-                        instructions: {
-                          type: "array",
-                          items: { type: "string" },
+                        required: [
+                          "day_of_week",
+                          "meal_mode",
+                          "meal_name",
+                          "meal_description",
+                          "calories",
+                          "protein_g",
+                          "carbs_g",
+                          "fat_g",
+                          "ingredients",
+                          "instructions",
+                        ],
+                      },
+                    },
+                    grocery_items: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: ["produce", "protein", "dairy", "pantry", "frozen", "snacks", "household"],
+                          },
+                          item_name: { type: "string" },
+                          quantity: { type: "string" },
                         },
+                        required: ["category", "item_name", "quantity"],
                       },
-                      required: ["day_of_week", "meal_mode", "meal_name", "meal_description", "calories", "protein_g", "carbs_g", "fat_g", "ingredients", "instructions"],
                     },
                   },
-                  grocery_items: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        category: { type: "string", enum: ["produce", "protein", "dairy", "pantry", "frozen", "snacks", "household"] },
-                        item_name: { type: "string" },
-                        quantity: { type: "string" },
-                      },
-                      required: ["category", "item_name", "quantity"],
-                    },
-                  },
+                  required: ["reality_score", "reality_message", "days", "grocery_items"],
                 },
-                required: ["reality_score", "reality_message", "days", "grocery_items"],
               },
             },
-          }],
+          ],
           tool_choice: { type: "function", function: { name: "create_weekly_plan" } },
         }),
       });
@@ -303,12 +347,14 @@ Return ONLY valid JSON, no markdown.`;
         const status = aiResponse.status;
         if (status === 429) {
           return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }), {
-            status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 429,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
         if (status === 402) {
           return new Response(JSON.stringify({ error: "AI credits exhausted. Please add credits." }), {
-            status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 402,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
         throw new Error(`AI gateway error: ${status}`);
@@ -327,7 +373,17 @@ Return ONLY valid JSON, no markdown.`;
     // Recompute the score from real signals — don't trust the AI's self-report.
     const activeContextFlags: string[] = [];
     if (context) {
-      for (const k of ["newborn_in_house","guests_visiting","sports_week","one_parent_traveling","budget_week","low_cleanup_week","sick_week","high_protein_week","chaotic_week"]) {
+      for (const k of [
+        "newborn_in_house",
+        "guests_visiting",
+        "sports_week",
+        "one_parent_traveling",
+        "budget_week",
+        "low_cleanup_week",
+        "sick_week",
+        "high_protein_week",
+        "chaotic_week",
+      ]) {
         if ((context as any)[k]) activeContextFlags.push(k);
       }
     }
@@ -339,7 +395,10 @@ Return ONLY valid JSON, no markdown.`;
     let signals: any = undefined;
     if (checkinInsights.length >= 3) {
       const total = checkinInsights.length;
-      let tooMuch = 0, cooked = 0, orderedOut = 0, kidsRefused = 0;
+      let tooMuch = 0,
+        cooked = 0,
+        orderedOut = 0,
+        kidsRefused = 0;
       for (const ci of checkinInsights) {
         if (ci.effort_level === "too_much") tooMuch++;
         if (ci.tags.includes("cooked_it")) cooked++;
@@ -360,24 +419,30 @@ Return ONLY valid JSON, no markdown.`;
 
     const computed = computeRealityScore({
       days: planData.days,
-      household: { num_adults: household.num_adults, num_children: household.num_children, child_age_bands: household.child_age_bands },
+      household: {
+        num_adults: household.num_adults,
+        num_children: household.num_children,
+        child_age_bands: household.child_age_bands,
+      },
       preferences: preferences || null,
       contextFlags: activeContextFlags,
       signals,
     });
-    console.log("[reality-score] computed", computed.score, "ai-reported", planData.reality_score, "breakdown", computed.internal_breakdown);
+    console.log(
+      "[reality-score] computed",
+      computed.score,
+      "ai-reported",
+      planData.reality_score,
+      "breakdown",
+      computed.internal_breakdown,
+    );
 
     // Use AI's narrative message if it's substantive, otherwise our generated one
-    const finalMessage = (planData.reality_message && planData.reality_message.length > 30)
-      ? planData.reality_message
-      : computed.message;
+    const finalMessage =
+      planData.reality_message && planData.reality_message.length > 30 ? planData.reality_message : computed.message;
 
     // Save plan to database
-    await supabaseClient
-      .from("weekly_plans")
-      .delete()
-      .eq("household_id", household_id)
-      .eq("week_start", monday);
+    await supabaseClient.from("weekly_plans").delete().eq("household_id", household_id).eq("week_start", monday);
 
     const { data: newPlan, error: planError } = await supabaseClient
       .from("weekly_plans")
@@ -458,6 +523,8 @@ Return ONLY valid JSON, no markdown.`;
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
+  } finally {
+    await releaseAI?.();
   }
 });
 
@@ -478,11 +545,25 @@ function getNextMonday() {
 }
 
 function buildPrompt(
-  household: any, prefs: any, context: any,
-  lovedMeals: string[], dislikedMeals: string[], hardExcludeMeals: string[],
+  household: any,
+  prefs: any,
+  context: any,
+  lovedMeals: string[],
+  dislikedMeals: string[],
+  hardExcludeMeals: string[],
   savedMeals: { meal_name: string; meal_description: string | null }[],
   checkinInsights: { tags: string[]; effort_level: string | null; day_of_week: number }[],
-  setup?: { takeout_days?: number[]; dine_out_days?: number[]; leftover_days?: number[]; special_meals?: string[]; week_intensity?: string; locked_saved_meals?: string[]; saved_meal_day_assignments?: Record<string, number>; week_context_tags?: string[]; partial_week?: { startDay: number; dayCount: number } },
+  setup?: {
+    takeout_days?: number[];
+    dine_out_days?: number[];
+    leftover_days?: number[];
+    special_meals?: string[];
+    week_intensity?: string;
+    locked_saved_meals?: string[];
+    saved_meal_day_assignments?: Record<string, number>;
+    week_context_tags?: string[];
+    partial_week?: { startDay: number; dayCount: number };
+  },
 ) {
   const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -491,17 +572,25 @@ function buildPrompt(
   const planDayIndices = isPartial
     ? Array.from({ length: isPartial.dayCount }, (_, i) => isPartial.startDay + i)
     : [0, 1, 2, 3, 4, 5, 6];
-  const planDayNames = planDayIndices.map(i => dayNames[i]);
+  const planDayNames = planDayIndices.map((i) => dayNames[i]);
 
   const parts = [];
 
   // ── Core request ──
   if (isPartial) {
-    parts.push(`Create a ${planDayCount}-day dinner meal plan for a family of ${household.num_adults} adults and ${household.num_children} children.`);
-    parts.push(`IMPORTANT: This is a SHORT PARTIAL-WEEK plan. Only generate meals for these ${planDayCount} days: ${planDayNames.join(", ")} (day_of_week values: ${planDayIndices.join(", ")}).`);
-    parts.push(`SHORT-WEEK GUIDELINES: Prioritize quick, easy meals. Keep prep times under 20 minutes where possible. Favor simple, one-pan/one-pot recipes. The goal is low commitment and immediate usefulness.`);
+    parts.push(
+      `Create a ${planDayCount}-day dinner meal plan for a family of ${household.num_adults} adults and ${household.num_children} children.`,
+    );
+    parts.push(
+      `IMPORTANT: This is a SHORT PARTIAL-WEEK plan. Only generate meals for these ${planDayCount} days: ${planDayNames.join(", ")} (day_of_week values: ${planDayIndices.join(", ")}).`,
+    );
+    parts.push(
+      `SHORT-WEEK GUIDELINES: Prioritize quick, easy meals. Keep prep times under 20 minutes where possible. Favor simple, one-pan/one-pot recipes. The goal is low commitment and immediate usefulness.`,
+    );
   } else {
-    parts.push(`Create a 7-day dinner meal plan for a family of ${household.num_adults} adults and ${household.num_children} children.`);
+    parts.push(
+      `Create a 7-day dinner meal plan for a family of ${household.num_adults} adults and ${household.num_children} children.`,
+    );
   }
 
   // ── Family composition context ──
@@ -510,39 +599,60 @@ function buildPrompt(
     const hasToddlers = household.child_age_bands.some((b: string) => b.includes("0–1") || b.includes("1–3"));
     const hasPreschool = household.child_age_bands.some((b: string) => b.includes("3–5"));
     const hasTeens = household.child_age_bands.some((b: string) => b.includes("13–18"));
-    if (hasToddlers) parts.push(`⚠️ Family has toddlers/infants. Avoid choking hazards (whole grapes, nuts, popcorn, tough meats). Prefer soft, mild, easy-to-chew meals.`);
-    if (hasPreschool) parts.push(`Preschool-age children present — include some fun, hands-on meals (tacos, build-your-own bowls, mini pizzas).`);
-    if (hasTeens) parts.push(`Teenagers present — ensure generous portions and include higher-calorie/protein options.`);
+    if (hasToddlers)
+      parts.push(
+        `⚠️ Family has toddlers/infants. Avoid choking hazards (whole grapes, nuts, popcorn, tough meats). Prefer soft, mild, easy-to-chew meals.`,
+      );
+    if (hasPreschool)
+      parts.push(
+        `Preschool-age children present — include some fun, hands-on meals (tacos, build-your-own bowls, mini pizzas).`,
+      );
+    if (hasTeens)
+      parts.push(`Teenagers present — ensure generous portions and include higher-calorie/protein options.`);
   }
   if (household.num_children > 0 && !household.child_age_bands?.length) {
-    parts.push(`Family has ${household.num_children} children — ensure most meals are kid-friendly or have easy kid-adaptations.`);
+    parts.push(
+      `Family has ${household.num_children} children — ensure most meals are kid-friendly or have easy kid-adaptations.`,
+    );
   }
 
   // ── Weekly setup preferences (user-selected for this specific plan) ──
   if (setup) {
     if (setup.takeout_days?.length) {
-      parts.push(`\n🛍️ TAKEOUT NIGHTS (user-selected, MANDATORY): ${setup.takeout_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "takeout". For takeout days, suggest a specific cuisine or restaurant type (e.g., "Thai Takeout", "Pizza Delivery") — not just "Takeout".`);
+      parts.push(
+        `\n🛍️ TAKEOUT NIGHTS (user-selected, MANDATORY): ${setup.takeout_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "takeout". For takeout days, suggest a specific cuisine or restaurant type (e.g., "Thai Takeout", "Pizza Delivery") — not just "Takeout".`,
+      );
     }
     if (setup.dine_out_days?.length) {
-      parts.push(`\n🍽️ DINE OUT NIGHTS (user-selected, MANDATORY): ${setup.dine_out_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "dine_out". Suggest a specific restaurant type or cuisine experience (e.g., "Italian Bistro Night", "Family Sushi Dinner"). Include an estimated calorie count and budget. Do NOT include ingredients or cooking instructions for dine-out nights.`);
+      parts.push(
+        `\n🍽️ DINE OUT NIGHTS (user-selected, MANDATORY): ${setup.dine_out_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "dine_out". Suggest a specific restaurant type or cuisine experience (e.g., "Italian Bistro Night", "Family Sushi Dinner"). Include an estimated calorie count and budget. Do NOT include ingredients or cooking instructions for dine-out nights.`,
+      );
     }
     if (setup.leftover_days?.length) {
-      parts.push(`♻️ LEFTOVER NIGHTS (user-selected, MANDATORY): ${setup.leftover_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "leftovers". Name the leftover meal based on what was cooked the day before (e.g., "Leftover Chicken Fajita Bowls").`);
+      parts.push(
+        `♻️ LEFTOVER NIGHTS (user-selected, MANDATORY): ${setup.leftover_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "leftovers". Name the leftover meal based on what was cooked the day before (e.g., "Leftover Chicken Fajita Bowls").`,
+      );
     }
 
     // Special meals — these are HIGH PRIORITY user requests
     if (setup.special_meals?.length) {
-      parts.push(`\n⭐ SPECIAL MEAL REQUESTS — The user specifically asked for these meals this week. These MUST appear in the plan:\n${setup.special_meals.map((m: string) => `  - "${m}" → MUST be included as a cook night. Create a complete recipe with ingredients and instructions for this meal. If it's vague (e.g., "taco night"), interpret it as a specific recipe (e.g., "Beef Street Tacos with Cilantro-Lime Slaw").`).join("\n")}`);
+      parts.push(
+        `\n⭐ SPECIAL MEAL REQUESTS — The user specifically asked for these meals this week. These MUST appear in the plan:\n${setup.special_meals.map((m: string) => `  - "${m}" → MUST be included as a cook night. Create a complete recipe with ingredients and instructions for this meal. If it's vague (e.g., "taco night"), interpret it as a specific recipe (e.g., "Beef Street Tacos with Cilantro-Lime Slaw").`).join("\n")}`,
+      );
     }
 
     // Locked saved meals — even higher priority
     if (setup.locked_saved_meals?.length) {
       const assignments = setup.saved_meal_day_assignments || {};
-      parts.push(`\n🔒 LOCKED SAVED MEALS — The user hand-picked these from their saved meals. These MUST appear in the plan, no exceptions:`);
+      parts.push(
+        `\n🔒 LOCKED SAVED MEALS — The user hand-picked these from their saved meals. These MUST appear in the plan, no exceptions:`,
+      );
       for (const m of setup.locked_saved_meals) {
         const dayIdx = assignments[m];
         if (dayIdx !== undefined) {
-          parts.push(`  - "${m}" → MUST appear on ${dayNames[dayIdx]} with meal_mode "cook". This is a hard constraint.`);
+          parts.push(
+            `  - "${m}" → MUST appear on ${dayNames[dayIdx]} with meal_mode "cook". This is a hard constraint.`,
+          );
         } else {
           parts.push(`  - "${m}" → MUST appear on any available cook day.`);
         }
@@ -551,7 +661,8 @@ function buildPrompt(
 
     if (setup.week_intensity) {
       const intensityMap: Record<string, string> = {
-        relaxed: "\n🧘 RELAXED WEEK — User has more time to cook. Include 1-2 more elaborate meals (stews, slow-cook, multi-step recipes). Prep times up to 60 minutes are acceptable.",
+        relaxed:
+          "\n🧘 RELAXED WEEK — User has more time to cook. Include 1-2 more elaborate meals (stews, slow-cook, multi-step recipes). Prep times up to 60 minutes are acceptable.",
         normal: "\n⚖️ NORMAL WEEK — Balanced mix. Most meals 20-35 minutes prep. One more ambitious meal is fine.",
         busy: "\n⚡ BUSY WEEK — User is very busy. ALL cook meals should be under 25 minutes prep. Favor sheet-pan, stir-fry, instant pot, one-pot meals. No multi-step or fussy recipes.",
       };
@@ -561,7 +672,8 @@ function buildPrompt(
     if (setup.week_context_tags?.length) {
       const contextLabels: Record<string, string> = {
         chaotic_week: "chaotic week → maximize convenience, no-fuss meals, freezer-friendly",
-        budget_week: "budget-tight → use affordable proteins (chicken thighs, beans, eggs, ground turkey), pantry staples, seasonal produce",
+        budget_week:
+          "budget-tight → use affordable proteins (chicken thighs, beans, eggs, ground turkey), pantry staples, seasonal produce",
         sports_week: "sports week → high energy, extra carbs, post-practice quick meals",
         guests_visiting: "guests visiting → crowd-pleasers, shareable dishes, slightly more impressive presentation",
         one_parent_traveling: "solo parenting → simpler meals, less cleanup, kid-focused",
@@ -571,7 +683,9 @@ function buildPrompt(
         newborn_in_house: "newborn at home → absolute minimum effort, freezer meals, 15-min max prep",
       };
       const activeContexts = setup.week_context_tags.map((t: string) => contextLabels[t] || t);
-      parts.push(`\n🏷️ WEEKLY CONTEXT — Adapt ALL meals to these conditions:\n${activeContexts.map(c => `  - ${c}`).join("\n")}`);
+      parts.push(
+        `\n🏷️ WEEKLY CONTEXT — Adapt ALL meals to these conditions:\n${activeContexts.map((c) => `  - ${c}`).join("\n")}`,
+      );
     }
   }
 
@@ -579,25 +693,37 @@ function buildPrompt(
   if (prefs) {
     parts.push(`\n--- HOUSEHOLD PREFERENCES (from profile — apply to every plan) ---`);
     if (prefs.cuisines_liked?.length) {
-      parts.push(`PREFERRED CUISINES: ${prefs.cuisines_liked.join(", ")}. ONLY use these cuisines for cook nights. Do NOT use any cuisine outside this list unless no other option fits.`);
+      parts.push(
+        `PREFERRED CUISINES: ${prefs.cuisines_liked.join(", ")}. ONLY use these cuisines for cook nights. Do NOT use any cuisine outside this list unless no other option fits.`,
+      );
     }
     if (prefs.cuisines_disliked?.length) {
       parts.push(`AVOID CUISINES: ${prefs.cuisines_disliked.join(", ")}. Do NOT use these cuisines at all.`);
     }
     if (prefs.dietary_preferences?.length) {
-      parts.push(`DIETARY REQUIREMENTS: ${prefs.dietary_preferences.join(", ")}. ALL meals MUST comply with these dietary preferences.`);
+      parts.push(
+        `DIETARY REQUIREMENTS: ${prefs.dietary_preferences.join(", ")}. ALL meals MUST comply with these dietary preferences.`,
+      );
     }
     if (prefs.allergies?.length) {
-      parts.push(`🚨 ALLERGIES (CRITICAL — SAFETY): ${prefs.allergies.join(", ")}. NEVER include these allergens in any meal, ingredient, or sauce. Double-check every ingredient.`);
+      parts.push(
+        `🚨 ALLERGIES (CRITICAL — SAFETY): ${prefs.allergies.join(", ")}. NEVER include these allergens in any meal, ingredient, or sauce. Double-check every ingredient.`,
+      );
     }
     if (prefs.foods_to_avoid?.length) {
-      parts.push(`🚫 FOODS TO AVOID: ${prefs.foods_to_avoid.join(", ")}. The family does not eat these — never include them as a main ingredient or significant component.`);
+      parts.push(
+        `🚫 FOODS TO AVOID: ${prefs.foods_to_avoid.join(", ")}. The family does not eat these — never include them as a main ingredient or significant component.`,
+      );
     }
     if (prefs.weekly_grocery_budget) {
-      parts.push(`💰 Weekly grocery budget: $${prefs.weekly_grocery_budget}. Keep total grocery list cost reasonable within this budget.`);
+      parts.push(
+        `💰 Weekly grocery budget: $${prefs.weekly_grocery_budget}. Keep total grocery list cost reasonable within this budget.`,
+      );
     }
     if (prefs.grocery_store) {
-      parts.push(`🏪 PREFERRED GROCERY STORE: ${prefs.grocery_store}. When suggesting ingredients, prefer items and brands commonly available at this store. Tailor the grocery list to what this store typically carries.`);
+      parts.push(
+        `🏪 PREFERRED GROCERY STORE: ${prefs.grocery_store}. When suggesting ingredients, prefer items and brands commonly available at this store. Tailor the grocery list to what this store typically carries.`,
+      );
     }
     if (prefs.cooking_time_tolerance) {
       const toleranceMap: Record<string, string> = {
@@ -606,17 +732,22 @@ function buildPrompt(
         medium: "⏱️ Cooking time: MEDIUM (up to 45 min). Standard family cooking times.",
         high: "⏱️ Cooking time: HIGH (60+ min OK). This family enjoys cooking — include some ambitious recipes.",
       };
-      parts.push(toleranceMap[prefs.cooking_time_tolerance] || `Cooking time tolerance: ${prefs.cooking_time_tolerance}.`);
+      parts.push(
+        toleranceMap[prefs.cooking_time_tolerance] || `Cooking time tolerance: ${prefs.cooking_time_tolerance}.`,
+      );
     }
     if (prefs.preferred_takeout_frequency && !setup?.takeout_days?.length) {
       parts.push(`Default takeout frequency: ${prefs.preferred_takeout_frequency} night(s) per week.`);
     }
     if (prefs.health_goal && prefs.health_goal !== "Balanced family eating") {
       const goalMap: Record<string, string> = {
-        "Lose weight": "🎯 Health goal: Weight loss — favor lean proteins, vegetables, lower-calorie meals (400-550 cal per serving).",
-        "Gain weight": "🎯 Health goal: Weight gain — include calorie-dense, nutrient-rich meals (600-800 cal per serving).",
-        "Higher protein": "🎯 Health goal: Higher protein — every meal should have 30g+ protein per serving. Include beans, chicken, fish, eggs, tofu.",
-        "Maintain": "🎯 Health goal: Maintain weight — balanced 500-650 cal per serving.",
+        "Lose weight":
+          "🎯 Health goal: Weight loss — favor lean proteins, vegetables, lower-calorie meals (400-550 cal per serving).",
+        "Gain weight":
+          "🎯 Health goal: Weight gain — include calorie-dense, nutrient-rich meals (600-800 cal per serving).",
+        "Higher protein":
+          "🎯 Health goal: Higher protein — every meal should have 30g+ protein per serving. Include beans, chicken, fish, eggs, tofu.",
+        Maintain: "🎯 Health goal: Maintain weight — balanced 500-650 cal per serving.",
       };
       parts.push(goalMap[prefs.health_goal] || `Health goal: ${prefs.health_goal}.`);
     }
@@ -639,14 +770,20 @@ function buildPrompt(
 
   // ── Historical data (balanced learning: 28-90 day window) ──
   if (lovedMeals.length) {
-    parts.push(`\n❤️ LOVED MEALS (recent feedback) — consider re-introducing 1-2 of these or close variations: ${lovedMeals.slice(0, 12).join(", ")}.`);
+    parts.push(
+      `\n❤️ LOVED MEALS (recent feedback) — consider re-introducing 1-2 of these or close variations: ${lovedMeals.slice(0, 12).join(", ")}.`,
+    );
   }
   if (hardExcludeMeals.length) {
-    parts.push(`\n🚫 HARD EXCLUDE — Family disliked these 2+ times in the last 28 days. DO NOT include these meals OR very similar dishes (same protein + cooking method + cuisine combination):\n${hardExcludeMeals.map(m => `  - ${m}`).join("\n")}`);
+    parts.push(
+      `\n🚫 HARD EXCLUDE — Family disliked these 2+ times in the last 28 days. DO NOT include these meals OR very similar dishes (same protein + cooking method + cuisine combination):\n${hardExcludeMeals.map((m) => `  - ${m}`).join("\n")}`,
+    );
   }
-  const softAvoid = dislikedMeals.filter(m => !hardExcludeMeals.includes(m));
+  const softAvoid = dislikedMeals.filter((m) => !hardExcludeMeals.includes(m));
   if (softAvoid.length) {
-    parts.push(`\n👎 SOFT AVOID — Disliked once recently. Skip exact repeats; close variations are OK if there's a meaningful change: ${softAvoid.slice(0, 10).join(", ")}.`);
+    parts.push(
+      `\n👎 SOFT AVOID — Disliked once recently. Skip exact repeats; close variations are OK if there's a meaningful change: ${softAvoid.slice(0, 10).join(", ")}.`,
+    );
   }
 
   // ── Saved meals with frequency ──
@@ -659,7 +796,9 @@ function buildPrompt(
         once_a_month: "include about once a month",
         occasionally: "include occasionally when it fits",
       };
-      parts.push(`\n📋 SAVED FAMILY MEALS — These are meals the family has explicitly saved and wants in their rotation. Respect their frequency preferences:`);
+      parts.push(
+        `\n📋 SAVED FAMILY MEALS — These are meals the family has explicitly saved and wants in their rotation. Respect their frequency preferences:`,
+      );
       for (const m of includedMeals) {
         const desc = m.meal_description ? ` — "${m.meal_description}"` : "";
         const freq = frequencyLabel[(m as any).frequency] || "include when possible";
@@ -668,16 +807,23 @@ function buildPrompt(
 
       const mustInclude = includedMeals.filter((m: any) => m.frequency === "every_week");
       if (mustInclude.length) {
-        parts.push(`\n⚠️ MANDATORY: These meals MUST appear this week: ${mustInclude.map((m: any) => `"${m.meal_name}"`).join(", ")}. Failing to include them will result in a bad plan.`);
+        parts.push(
+          `\n⚠️ MANDATORY: These meals MUST appear this week: ${mustInclude.map((m: any) => `"${m.meal_name}"`).join(", ")}. Failing to include them will result in a bad plan.`,
+        );
       }
     }
   }
 
   // ── Check-in behavioral insights (implicit + explicit signals) ──
   if (checkinInsights.length > 0) {
-    parts.push(`\n📊 BEHAVIORAL DATA — Recent evening check-ins. YOUR ADVANTAGE IS HERE — use these signals to adapt the plan intelligently:`);
+    parts.push(
+      `\n📊 BEHAVIORAL DATA — Recent evening check-ins. YOUR ADVANTAGE IS HERE — use these signals to adapt the plan intelligently:`,
+    );
 
-    const dayPatterns: Record<number, { tags: Record<string, number>; effortTooMuch: number; effortEasy: number; total: number }> = {};
+    const dayPatterns: Record<
+      number,
+      { tags: Record<string, number>; effortTooMuch: number; effortEasy: number; total: number }
+    > = {};
     const globalTags: Record<string, number> = {};
     let totalEffortTooMuch = 0;
     let totalEffortEasy = 0;
@@ -688,8 +834,14 @@ function buildPrompt(
       }
       const dp = dayPatterns[ci.day_of_week];
       dp.total++;
-      if (ci.effort_level === "too_much") { dp.effortTooMuch++; totalEffortTooMuch++; }
-      if (ci.effort_level === "easy") { dp.effortEasy++; totalEffortEasy++; }
+      if (ci.effort_level === "too_much") {
+        dp.effortTooMuch++;
+        totalEffortTooMuch++;
+      }
+      if (ci.effort_level === "easy") {
+        dp.effortEasy++;
+        totalEffortEasy++;
+      }
       for (const tag of ci.tags) {
         dp.tags[tag] = (dp.tags[tag] || 0) + 1;
         globalTags[tag] = (globalTags[tag] || 0) + 1;
@@ -702,13 +854,18 @@ function buildPrompt(
       const dayName = dayNames[Number(dayIdx)];
       const notes: string[] = [];
       if (pattern.effortTooMuch > 0) notes.push(`felt too hard ${pattern.effortTooMuch}x → SIMPLIFY this day`);
-      if (pattern.effortEasy > 0) notes.push(`felt easy ${pattern.effortEasy}x → this day can handle moderate complexity`);
-      if (pattern.tags["kids_refused"] > 0) notes.push(`kids refused ${pattern.tags["kids_refused"]}x → kid-friendly REQUIRED`);
-      if (pattern.tags["ordered_out"] > 0) notes.push(`ordered out ${pattern.tags["ordered_out"]}x → consider making this a takeout night`);
+      if (pattern.effortEasy > 0)
+        notes.push(`felt easy ${pattern.effortEasy}x → this day can handle moderate complexity`);
+      if (pattern.tags["kids_refused"] > 0)
+        notes.push(`kids refused ${pattern.tags["kids_refused"]}x → kid-friendly REQUIRED`);
+      if (pattern.tags["ordered_out"] > 0)
+        notes.push(`ordered out ${pattern.tags["ordered_out"]}x → consider making this a takeout night`);
       if (pattern.tags["easy_win"] > 0) notes.push(`easy win ${pattern.tags["easy_win"]}x → keep it simple`);
-      if (pattern.tags["everyone_liked"] > 0) notes.push(`everyone liked ${pattern.tags["everyone_liked"]}x → this style works`);
+      if (pattern.tags["everyone_liked"] > 0)
+        notes.push(`everyone liked ${pattern.tags["everyone_liked"]}x → this style works`);
       if (pattern.tags["great_leftovers"] > 0) notes.push(`good leftovers → cook extra the day before`);
-      if (pattern.tags["not_again"] > 0) notes.push(`said "not again" ${pattern.tags["not_again"]}x → avoid similar meals`);
+      if (pattern.tags["not_again"] > 0)
+        notes.push(`said "not again" ${pattern.tags["not_again"]}x → avoid similar meals`);
       if (pattern.tags["cooked_it"] > 0) notes.push(`actually cooked ${pattern.tags["cooked_it"]}x`);
       if (notes.length) parts.push(`    ${dayName}: ${notes.join("; ")} (${pattern.total} data points)`);
     }
@@ -718,26 +875,42 @@ function buildPrompt(
     parts.push(`\n  IMPLICIT PATTERNS (derived — use to shape the whole plan):`);
 
     if (totalEffortTooMuch > totalCheckins * 0.3) {
-      parts.push(`    ⚠️ EFFORT OVERLOAD: ${Math.round(totalEffortTooMuch/totalCheckins*100)}% of meals felt too hard → reduce average prep time by 25%, favor one-pan/one-pot meals`);
+      parts.push(
+        `    ⚠️ EFFORT OVERLOAD: ${Math.round((totalEffortTooMuch / totalCheckins) * 100)}% of meals felt too hard → reduce average prep time by 25%, favor one-pan/one-pot meals`,
+      );
     }
     if (totalEffortEasy > totalCheckins * 0.5) {
-      parts.push(`    ✅ EFFORT COMFORT: Family handles easy meals well → can introduce 1-2 moderately challenging meals on weekends`);
+      parts.push(
+        `    ✅ EFFORT COMFORT: Family handles easy meals well → can introduce 1-2 moderately challenging meals on weekends`,
+      );
     }
     if (globalTags["ordered_out"] > totalCheckins * 0.3) {
-      parts.push(`    📦 HIGH TAKEOUT TENDENCY: Family orders out ${Math.round((globalTags["ordered_out"]||0)/totalCheckins*100)}% of the time → add extra takeout/easy nights, reduce cook nights`);
+      parts.push(
+        `    📦 HIGH TAKEOUT TENDENCY: Family orders out ${Math.round(((globalTags["ordered_out"] || 0) / totalCheckins) * 100)}% of the time → add extra takeout/easy nights, reduce cook nights`,
+      );
     }
     if (globalTags["kids_refused"] > totalCheckins * 0.25) {
-      parts.push(`    👶 KID RESISTANCE PATTERN: Kids refuse ${Math.round((globalTags["kids_refused"]||0)/totalCheckins*100)}% of meals → increase kid-friendly ratio to 80%+, avoid unfamiliar flavors`);
+      parts.push(
+        `    👶 KID RESISTANCE PATTERN: Kids refuse ${Math.round(((globalTags["kids_refused"] || 0) / totalCheckins) * 100)}% of meals → increase kid-friendly ratio to 80%+, avoid unfamiliar flavors`,
+      );
     }
     if (globalTags["easy_win"] > totalCheckins * 0.3) {
-      parts.push(`    ⭐ EASY WINS VALUED: Family thrives on simple meals → keep 70%+ of cook nights under 25 min prep`);
+      parts.push(
+        `    ⭐ EASY WINS VALUED: Family thrives on simple meals → keep 70%+ of cook nights under 25 min prep`,
+      );
     }
     if (globalTags["everyone_liked"] > totalCheckins * 0.4) {
-      parts.push(`    ❤️ HIGH SATISFACTION: Family generally enjoys their meals → current difficulty level is good, maintain it`);
+      parts.push(
+        `    ❤️ HIGH SATISFACTION: Family generally enjoys their meals → current difficulty level is good, maintain it`,
+      );
     }
     if (globalTags["cooked_it"] && globalTags["ordered_out"]) {
-      const cookRate = Math.round((globalTags["cooked_it"] / (globalTags["cooked_it"] + globalTags["ordered_out"])) * 100);
-      parts.push(`    📊 COOK-THROUGH RATE: ${cookRate}% — ${cookRate > 70 ? "strong execution, plan is calibrated well" : cookRate > 50 ? "moderate — simplify further to improve follow-through" : "low — plan is likely too ambitious, drastically simplify"}`);
+      const cookRate = Math.round(
+        (globalTags["cooked_it"] / (globalTags["cooked_it"] + globalTags["ordered_out"])) * 100,
+      );
+      parts.push(
+        `    📊 COOK-THROUGH RATE: ${cookRate}% — ${cookRate > 70 ? "strong execution, plan is calibrated well" : cookRate > 50 ? "moderate — simplify further to improve follow-through" : "low — plan is likely too ambitious, drastically simplify"}`,
+      );
     }
   }
 
@@ -813,7 +986,9 @@ GROCERY LIST:
   if (!setup) {
     parts.push(`\nInclude at least 1 leftover night reusing a previous cooked meal.`);
   } else if (!setup.leftover_days?.length) {
-    parts.push(`\nThe user selected NO leftover nights. Do NOT include any days with meal_mode "leftovers". All non-takeout, non-dine-out days should be meal_mode "cook".`);
+    parts.push(
+      `\nThe user selected NO leftover nights. Do NOT include any days with meal_mode "leftovers". All non-takeout, non-dine-out days should be meal_mode "cook".`,
+    );
   }
 
   // ── Reality score ──
@@ -828,14 +1003,17 @@ Factor in: cook nights vs convenience, prep times vs tolerance, weekly context, 
 Include a reality_message that's warm and specific — e.g., "Monday and Wednesday are your easiest nights. Thursday's salmon is slightly more involved but worth it."`);
 
   if (isPartial) {
-    parts.push(`\n🔴 FINAL REMINDER: Generate EXACTLY ${planDayCount} days with day_of_week values: ${planDayIndices.join(", ")}. Do NOT generate days outside this range.`);
+    parts.push(
+      `\n🔴 FINAL REMINDER: Generate EXACTLY ${planDayCount} days with day_of_week values: ${planDayIndices.join(", ")}. Do NOT generate days outside this range.`,
+    );
   }
 
   return parts.join("\n");
 }
 
 function generateMockPlan(household: any, prefs: any, context: any, setup?: any, daysToGenerate?: number[]) {
-  const isHard = context?.newborn_in_house || context?.chaotic_week || context?.sick_week || setup?.week_intensity === "busy";
+  const isHard =
+    context?.newborn_in_house || context?.chaotic_week || context?.sick_week || setup?.week_intensity === "busy";
   const takeoutDays = new Set(setup?.takeout_days || []);
   const dineOutDays = new Set(setup?.dine_out_days || []);
   const leftoverDays = new Set(setup?.leftover_days || []);
@@ -843,20 +1021,121 @@ function generateMockPlan(household: any, prefs: any, context: any, setup?: any,
   const activeDays = daysToGenerate || [0, 1, 2, 3, 4, 5, 6];
   const isPartial = activeDays.length < 7;
 
-  const meals = isPartial ? [
-    { name: "15-Min Quesadillas", desc: "Quick cheesy quesadillas with salsa and sour cream", cuisine: "Mexican", prep: 15, cal: 480, p: 22, c: 42, f: 24 },
-    { name: "Chicken Stir-Fry", desc: "Quick chicken and veggie stir-fry with rice", cuisine: "Chinese", prep: 18, cal: 540, p: 34, c: 52, f: 19 },
-    { name: "Grilled Cheese & Tomato Soup", desc: "Comfort classic for easy nights", cuisine: "American", prep: 12, cal: 450, p: 16, c: 48, f: 22 },
-    { name: "One-Pot Pasta", desc: "Everything cooks in one pot — minimal cleanup", cuisine: "Italian", prep: 18, cal: 520, p: 18, c: 68, f: 20 },
-  ] : [
-    { name: "One-Pot Pasta Primavera", desc: "Quick veggie pasta with garlic bread", cuisine: "Italian", prep: 25, cal: 520, p: 18, c: 68, f: 20 },
-    { name: "Sheet Pan Chicken Fajitas", desc: "Seasoned chicken with peppers and tortillas", cuisine: "Mexican", prep: 30, cal: 580, p: 35, c: 45, f: 22 },
-    { name: "Teriyaki Salmon Bowl", desc: "Glazed salmon over rice with steamed broccoli", cuisine: "Japanese", prep: 25, cal: 610, p: 38, c: 55, f: 24 },
-    { name: "Turkey Taco Night", desc: "Ground turkey tacos with all the fixings", cuisine: "Mexican", prep: 20, cal: 490, p: 32, c: 42, f: 18 },
-    { name: "Chicken Stir-Fry", desc: "Quick chicken and veggie stir-fry with rice", cuisine: "Chinese", prep: 20, cal: 540, p: 34, c: 52, f: 19 },
-    { name: "Spaghetti Bolognese", desc: "Classic family meat sauce with pasta", cuisine: "Italian", prep: 35, cal: 620, p: 30, c: 72, f: 22 },
-    { name: "Grilled Cheese & Tomato Soup", desc: "Comfort classic for easy nights", cuisine: "American", prep: 15, cal: 450, p: 16, c: 48, f: 22 },
-  ];
+  const meals = isPartial
+    ? [
+        {
+          name: "15-Min Quesadillas",
+          desc: "Quick cheesy quesadillas with salsa and sour cream",
+          cuisine: "Mexican",
+          prep: 15,
+          cal: 480,
+          p: 22,
+          c: 42,
+          f: 24,
+        },
+        {
+          name: "Chicken Stir-Fry",
+          desc: "Quick chicken and veggie stir-fry with rice",
+          cuisine: "Chinese",
+          prep: 18,
+          cal: 540,
+          p: 34,
+          c: 52,
+          f: 19,
+        },
+        {
+          name: "Grilled Cheese & Tomato Soup",
+          desc: "Comfort classic for easy nights",
+          cuisine: "American",
+          prep: 12,
+          cal: 450,
+          p: 16,
+          c: 48,
+          f: 22,
+        },
+        {
+          name: "One-Pot Pasta",
+          desc: "Everything cooks in one pot — minimal cleanup",
+          cuisine: "Italian",
+          prep: 18,
+          cal: 520,
+          p: 18,
+          c: 68,
+          f: 20,
+        },
+      ]
+    : [
+        {
+          name: "One-Pot Pasta Primavera",
+          desc: "Quick veggie pasta with garlic bread",
+          cuisine: "Italian",
+          prep: 25,
+          cal: 520,
+          p: 18,
+          c: 68,
+          f: 20,
+        },
+        {
+          name: "Sheet Pan Chicken Fajitas",
+          desc: "Seasoned chicken with peppers and tortillas",
+          cuisine: "Mexican",
+          prep: 30,
+          cal: 580,
+          p: 35,
+          c: 45,
+          f: 22,
+        },
+        {
+          name: "Teriyaki Salmon Bowl",
+          desc: "Glazed salmon over rice with steamed broccoli",
+          cuisine: "Japanese",
+          prep: 25,
+          cal: 610,
+          p: 38,
+          c: 55,
+          f: 24,
+        },
+        {
+          name: "Turkey Taco Night",
+          desc: "Ground turkey tacos with all the fixings",
+          cuisine: "Mexican",
+          prep: 20,
+          cal: 490,
+          p: 32,
+          c: 42,
+          f: 18,
+        },
+        {
+          name: "Chicken Stir-Fry",
+          desc: "Quick chicken and veggie stir-fry with rice",
+          cuisine: "Chinese",
+          prep: 20,
+          cal: 540,
+          p: 34,
+          c: 52,
+          f: 19,
+        },
+        {
+          name: "Spaghetti Bolognese",
+          desc: "Classic family meat sauce with pasta",
+          cuisine: "Italian",
+          prep: 35,
+          cal: 620,
+          p: 30,
+          c: 72,
+          f: 22,
+        },
+        {
+          name: "Grilled Cheese & Tomato Soup",
+          desc: "Comfort classic for easy nights",
+          cuisine: "American",
+          prep: 15,
+          cal: 450,
+          p: 16,
+          c: 48,
+          f: 22,
+        },
+      ];
 
   // If special meals requested, swap them in
   const specialMeals = setup?.special_meals || [];
@@ -888,10 +1167,29 @@ function generateMockPlan(household: any, prefs: any, context: any, setup?: any,
     days.push({
       day_of_week: i,
       meal_mode: mode,
-      meal_name: mode === "takeout" ? "Pizza Night" : mode === "dine_out" ? "Family Italian Dinner" : mode === "leftovers" ? `Leftover ${meals[(cookIdx - 1 + meals.length) % meals.length].name}` : mode === "emergency" ? "Frozen Pizza + Salad" : meal.name,
-      meal_description: mode === "takeout" ? "Order from your favorite local spot" : mode === "dine_out" ? "Enjoy a relaxed dinner out with the family" : mode === "leftovers" ? "Use up what's in the fridge" : mode === "emergency" ? "Quick freezer meal for hectic nights" : meal.desc,
+      meal_name:
+        mode === "takeout"
+          ? "Pizza Night"
+          : mode === "dine_out"
+            ? "Family Italian Dinner"
+            : mode === "leftovers"
+              ? `Leftover ${meals[(cookIdx - 1 + meals.length) % meals.length].name}`
+              : mode === "emergency"
+                ? "Frozen Pizza + Salad"
+                : meal.name,
+      meal_description:
+        mode === "takeout"
+          ? "Order from your favorite local spot"
+          : mode === "dine_out"
+            ? "Enjoy a relaxed dinner out with the family"
+            : mode === "leftovers"
+              ? "Use up what's in the fridge"
+              : mode === "emergency"
+                ? "Quick freezer meal for hectic nights"
+                : meal.desc,
       cuisine_type: mode === "takeout" ? "Various" : mode === "dine_out" ? "Italian" : meal.cuisine,
-      prep_time_minutes: mode === "cook" ? (isHard || isPartial ? Math.min(meal.prep, 20) : meal.prep) : mode === "emergency" ? 10 : 0,
+      prep_time_minutes:
+        mode === "cook" ? (isHard || isPartial ? Math.min(meal.prep, 20) : meal.prep) : mode === "emergency" ? 10 : 0,
       calories: mode === "takeout" ? 700 : mode === "dine_out" ? 750 : mode === "emergency" ? 450 : meal.cal,
       protein_g: mode === "takeout" ? 25 : mode === "dine_out" ? 30 : mode === "emergency" ? 15 : meal.p,
       carbs_g: mode === "takeout" ? 80 : mode === "dine_out" ? 85 : mode === "emergency" ? 55 : meal.c,
@@ -904,12 +1202,12 @@ function generateMockPlan(household: any, prefs: any, context: any, setup?: any,
     if (mode === "cook") cookIdx++;
   }
 
-  const realityScore = isPartial ? 90 : (isHard ? 55 : 82);
+  const realityScore = isPartial ? 90 : isHard ? 55 : 82;
   const realityMessage = isPartial
     ? "Quick plan to get you through the rest of the week. Easy and low-commitment."
     : isHard
-    ? "This week looks ambitious given your context. Consider swapping another night to takeout or leftovers."
-    : "This plan looks achievable! Good balance of cooking and convenience.";
+      ? "This week looks ambitious given your context. Consider swapping another night to takeout or leftovers."
+      : "This plan looks achievable! Good balance of cooking and convenience.";
 
   return {
     reality_score: realityScore,
@@ -923,11 +1221,13 @@ function generateMockPlan(household: any, prefs: any, context: any, setup?: any,
       { category: "produce", item_name: "Garlic", quantity: "1 bulb" },
       { category: "produce", item_name: "Lettuce", quantity: "1 head" },
       { category: "protein", item_name: "Chicken breasts", quantity: "2 lbs" },
-      ...(isPartial ? [] : [
-        { category: "protein", item_name: "Salmon fillets", quantity: "4 fillets" },
-        { category: "protein", item_name: "Ground turkey", quantity: "1 lb" },
-        { category: "protein", item_name: "Ground beef", quantity: "1 lb" },
-      ]),
+      ...(isPartial
+        ? []
+        : [
+            { category: "protein", item_name: "Salmon fillets", quantity: "4 fillets" },
+            { category: "protein", item_name: "Ground turkey", quantity: "1 lb" },
+            { category: "protein", item_name: "Ground beef", quantity: "1 lb" },
+          ]),
       { category: "dairy", item_name: "Shredded cheese", quantity: "2 cups" },
       { category: "dairy", item_name: "Sour cream", quantity: "1 container" },
       { category: "pantry", item_name: "Pasta (spaghetti)", quantity: "1 lb" },
@@ -937,4 +1237,38 @@ function generateMockPlan(household: any, prefs: any, context: any, setup?: any,
       { category: "pantry", item_name: "Soy sauce", quantity: "1 bottle" },
     ],
   };
+}
+
+async function reserveAI(client: any, operation: string): Promise<Response | (() => Promise<void>)> {
+  const headers = { ...corsHeaders, "Content-Type": "application/json" };
+  try {
+    const { data, error } = await client.rpc("ffos_acquire_ai", { p_operation: operation });
+    if (error || !data) throw new Error("Quota unavailable");
+    if (data.allowed !== true) {
+      if (data.reason !== "busy" && data.reason !== "daily_limit") throw new Error("Invalid quota response");
+      const seconds = Math.max(1, Math.min(86400, Math.ceil(Number(data.retry_after) || 60)));
+      const message =
+        data.reason === "busy"
+          ? "An AI request is already running. Please wait and try again."
+          : "You've reached today's free AI limit. Your saved plans are still available. Limits reset at midnight UTC.";
+      return new Response(JSON.stringify({ error: message }), {
+        status: 429,
+        headers: { ...headers, "Retry-After": String(seconds) },
+      });
+    }
+    if (typeof data.token !== "string" || !data.token) throw new Error("Invalid quota token");
+    return async () => {
+      try {
+        const { error } = await client.rpc("ffos_release_ai", { p_token: data.token });
+        if (error) console.warn("[ai-quota] Release failed; lease will expire.");
+      } catch {
+        console.warn("[ai-quota] Release failed; lease will expire.");
+      }
+    };
+  } catch {
+    return new Response(JSON.stringify({ error: "AI is temporarily unavailable. Please try again shortly." }), {
+      status: 503,
+      headers: { ...headers, "Retry-After": "60" },
+    });
+  }
 }
