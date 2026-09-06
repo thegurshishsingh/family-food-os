@@ -11,6 +11,7 @@ const corsHeaders = {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  let releaseAI: (() => Promise<void>) | undefined;
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -63,6 +64,17 @@ serve(async (req) => {
       .eq("household_id", household.id)
       .single();
     if (planError || !currentPlan) return unavailable();
+
+    const confirmWithoutAI =
+      action === "confirm" &&
+      selected_meal &&
+      Array.isArray(selected_meal.ingredients) &&
+      selected_meal.ingredients.length > 0;
+    if (lovableApiKey && !confirmWithoutAI) {
+      const allowance = await reserveAI(userClient, "swap");
+      if (allowance instanceof Response) return allowance;
+      releaseAI = allowance;
+    }
 
     // ── ACTION: preview ── infer ingredients/nutrition for a custom meal WITHOUT saving
     if (action === "preview" && selected_meal) {
@@ -282,6 +294,7 @@ serve(async (req) => {
         .join("\n");
 
       const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        signal: AbortSignal.timeout(120_000),
         method: "POST",
         headers: {
           Authorization: `Bearer ${lovableApiKey}`,
@@ -484,6 +497,8 @@ serve(async (req) => {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
+  } finally {
+    await releaseAI?.();
   }
 });
 
@@ -847,6 +862,7 @@ async function buildCustomRecipe(
     .join("\n");
 
   const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    signal: AbortSignal.timeout(120_000),
     method: "POST",
     headers: { Authorization: `Bearer ${lovableApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -952,4 +968,38 @@ async function buildCustomRecipe(
     ingredients: built.ingredients,
     instructions: built.instructions,
   };
+}
+
+async function reserveAI(client: any, operation: string): Promise<Response | (() => Promise<void>)> {
+  const headers = { ...corsHeaders, "Content-Type": "application/json" };
+  try {
+    const { data, error } = await client.rpc("ffos_acquire_ai", { p_operation: operation });
+    if (error || !data) throw new Error("Quota unavailable");
+    if (data.allowed !== true) {
+      if (data.reason !== "busy" && data.reason !== "daily_limit") throw new Error("Invalid quota response");
+      const seconds = Math.max(1, Math.min(86400, Math.ceil(Number(data.retry_after) || 60)));
+      const message =
+        data.reason === "busy"
+          ? "An AI request is already running. Please wait and try again."
+          : "You've reached today's free AI limit. Your saved plans are still available. Limits reset at midnight UTC.";
+      return new Response(JSON.stringify({ error: message }), {
+        status: 429,
+        headers: { ...headers, "Retry-After": String(seconds) },
+      });
+    }
+    if (typeof data.token !== "string" || !data.token) throw new Error("Invalid quota token");
+    return async () => {
+      try {
+        const { error } = await client.rpc("ffos_release_ai", { p_token: data.token });
+        if (error) console.warn("[ai-quota] Release failed; lease will expire.");
+      } catch {
+        console.warn("[ai-quota] Release failed; lease will expire.");
+      }
+    };
+  } catch {
+    return new Response(JSON.stringify({ error: "AI is temporarily unavailable. Please try again shortly." }), {
+      status: 503,
+      headers: { ...headers, "Retry-After": "60" },
+    });
+  }
 }
