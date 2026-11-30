@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -24,6 +26,15 @@ const HOUSEHOLD_SIZES = [
   "6+ people",
 ];
 
+const PLANNING_TOOLS = [
+  "Nothing",
+  "Mealime",
+  "Ollie",
+  "Plan to Eat",
+  "Notes or a spreadsheet",
+  "Other",
+];
+
 // Spam-protection tuning
 const COOLDOWN_KEY = "rwp_signup_last_submit";
 const COOLDOWN_MS = 60 * 1000; // one submission per minute per browser
@@ -38,12 +49,18 @@ const signupSchema = z.object({
     .max(255, "Email must be under 255 characters")
     .email("Please enter a valid email"),
   householdSize: z.string().optional(),
+  currentPlanningTool: z.string().optional(),
+  consent: z.literal(true, {
+    errorMap: () => ({ message: "Please check the consent box to join the study." }),
+  }),
 });
 
 const StudySignupForm = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [householdSize, setHouseholdSize] = useState<string>("");
+  const [currentPlanningTool, setCurrentPlanningTool] = useState<string>("");
+  const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   // Honeypot: real users never fill this hidden field
@@ -74,7 +91,13 @@ const StudySignupForm = () => {
       return;
     }
 
-    const result = signupSchema.safeParse({ name, email, householdSize });
+    const result = signupSchema.safeParse({
+      name,
+      email,
+      householdSize,
+      currentPlanningTool,
+      consent,
+    });
     if (!result.success) {
       toast.error(result.error.issues[0]?.message ?? "Please check the form");
       return;
@@ -86,7 +109,8 @@ const StudySignupForm = () => {
         name: result.data.name || null,
         email: result.data.email,
         household_type: householdSize || null,
-        consent: true,
+        current_planning_tool: currentPlanningTool || null,
+        consent,
         website: honeypot,
       },
     });
@@ -118,7 +142,8 @@ const StudySignupForm = () => {
           You're on the list
         </h3>
         <p className="mt-2 text-sm text-muted-foreground">
-          Thanks for joining The Real Week Project. We'll be in touch when the next study week opens.
+          Thanks for joining The Real Week Project. We'll email you within a day with your link to
+          get started — it's completely free.
         </p>
       </motion.div>
     );
@@ -196,10 +221,49 @@ const StudySignupForm = () => {
           </Select>
         </div>
 
+        <div className="space-y-2">
+          <Label htmlFor="study-planning-tool" className="text-sm font-semibold text-foreground">
+            What do you use for dinner planning today?{" "}
+            <span className="font-normal text-muted-foreground">(optional)</span>
+          </Label>
+          <Select value={currentPlanningTool} onValueChange={setCurrentPlanningTool}>
+            <SelectTrigger id="study-planning-tool" className="h-12 rounded-xl bg-muted/50">
+              <SelectValue placeholder="Select..." />
+            </SelectTrigger>
+            <SelectContent>
+              {PLANNING_TOOLS.map((tool) => (
+                <SelectItem key={tool} value={tool}>
+                  {tool}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-start gap-3 pt-1">
+          <Checkbox
+            id="study-consent"
+            checked={consent}
+            onCheckedChange={(checked) => setConsent(checked === true)}
+            className="mt-0.5"
+          />
+          <Label
+            htmlFor="study-consent"
+            className="text-sm font-normal leading-relaxed text-muted-foreground cursor-pointer"
+          >
+            I agree to take part in The Real Week Project and for Family Food OS to use my answers
+            and check-ins to improve the product. See our{" "}
+            <Link to="/privacy" className="text-primary underline underline-offset-2">
+              Privacy Policy
+            </Link>
+            .
+          </Label>
+        </div>
+
         <Button
           type="submit"
           size="lg"
-          disabled={submitting}
+          disabled={submitting || !consent}
           className="h-14 w-full rounded-full bg-primary text-base font-semibold text-primary-foreground shadow-md hover:bg-primary/90"
         >
           {submitting ? (

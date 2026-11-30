@@ -21,6 +21,7 @@ type Signup = {
   name: string | null;
   email: string;
   household_type: string | null;
+  current_planning_tool: string | null;
   consent: boolean;
   created_at: string;
 };
@@ -60,11 +61,19 @@ const StudySignupsAdmin = () => {
   };
 
   const exportCsv = () => {
-    const header = ["Name", "Email", "Household size", "Consent", "Submitted at"];
+    const header = [
+      "Name",
+      "Email",
+      "Household size",
+      "Currently uses",
+      "Consent",
+      "Submitted at",
+    ];
     const rows = signups.map((s) => [
       s.name ?? "",
       s.email,
       s.household_type ?? "",
+      s.current_planning_tool ?? "",
       s.consent ? "Yes" : "No",
       new Date(s.created_at).toISOString(),
     ]);
@@ -135,6 +144,7 @@ const StudySignupsAdmin = () => {
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Household size</TableHead>
+                  <TableHead>Currently uses</TableHead>
                   <TableHead>Consent</TableHead>
                   <TableHead>Submitted</TableHead>
                   <TableHead className="w-12" />
@@ -148,7 +158,9 @@ const StudySignupsAdmin = () => {
                     <TableCell className="text-muted-foreground">
                       {s.household_type ?? "—"}
                     </TableCell>
-
+                    <TableCell className="text-muted-foreground">
+                      {s.current_planning_tool ?? "—"}
+                    </TableCell>
                     <TableCell className="text-muted-foreground">
                       {s.consent ? "Yes" : "No"}
                     </TableCell>

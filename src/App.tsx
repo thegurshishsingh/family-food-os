@@ -27,6 +27,7 @@ import Notifications from "./pages/Notifications";
 import OAuthConsent from "./pages/OAuthConsent";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
+import Unsubscribe from "./pages/Unsubscribe";
 import NotFound from "./pages/NotFound";
 
 import { usePushOpenTracker } from "@/hooks/usePushOpenTracker";
@@ -46,6 +47,7 @@ const AppRoutes = () => {
       <Route path="/guides/:slug" element={<GuideArticle />} />
       <Route path="/privacy" element={<PrivacyPolicy />} />
       <Route path="/terms" element={<TermsOfService />} />
+      <Route path="/unsubscribe" element={<Unsubscribe />} />
       <Route path="/login" element={<RedirectIfAuthed><Login /></RedirectIfAuthed>} />
       <Route path="/signup" element={<RedirectIfAuthed><Signup /></RedirectIfAuthed>} />
       <Route path="/onboarding" element={<RequireAuth><Onboarding /></RequireAuth>} />

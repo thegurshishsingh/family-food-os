@@ -20,20 +20,20 @@ const STEPS = [
   {
     num: "01",
     icon: ClipboardList,
-    title: "Tell us what your week looks like",
-    text: "A quick intake about your household, schedule, and dinner routine.",
+    title: "Sign up and get your invite",
+    text: "Sign up here and we'll email you within a day. Create your free Family Food OS account using the same email address.",
   },
   {
     num: "02",
     icon: UtensilsCrossed,
-    title: "Track what actually happens",
-    text: "Each day, log what was planned, what happened, and why.",
+    title: "Plan one real week and check in",
+    text: "Plan a normal week in the app and do the quick dinner check-in each night — what you cooked, swapped, or ordered.",
   },
   {
     num: "03",
     icon: LineChart,
-    title: "Get your Dinner Pattern Report",
-    text: "See the patterns, friction points, and wins from your real week.",
+    title: "Share a few thoughts and get your write-up",
+    text: "Answer a few short questions at the end of the week, and we'll send you a short write-up of your family's week.",
   },
 ];
 
@@ -177,16 +177,16 @@ const TheRealWeekProject = () => {
                   </p>
                 </div>
 
-                {/* Gift badge */}
-                <div className="mt-5 flex flex-wrap items-center gap-2 rounded-full border border-border bg-warm-light px-3 py-2 text-xs text-foreground/80 sm:mt-5 sm:px-4 sm:text-sm">
-                  <span>🎁</span>
-                  <span>Complete all 7 days for a chance to win one of five $25 grocery gift cards.</span>
+                {/* Study benefit */}
+                <div className="mt-5 inline-flex flex-wrap items-center gap-2 rounded-full border border-border bg-secondary/60 px-3.5 py-2 text-xs text-foreground/85 sm:px-4 sm:text-sm">
+                  <Check className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span>Study families use Family Food OS free and are never charged.</span>
                 </div>
 
-                {/* Social proof */}
+                {/* Cohort note */}
                 <div className="mt-6 flex max-w-md items-center gap-3 sm:mt-5">
                   <p className="text-sm leading-snug text-muted-foreground">
-                    Spots are limited so every household gets a real report.
+                    We're starting with 15 families so every household gets a real report.
                   </p>
                 </div>
               </motion.div>
@@ -219,8 +219,8 @@ const TheRealWeekProject = () => {
                     <Check className="h-4 w-4 text-primary" />
                   </span>
                   <div className="leading-tight">
-                    <p className={`${eyebrow} text-foreground/60`}>Your Report</p>
-                    <p className="text-sm font-semibold text-foreground">5 patterns found</p>
+                    <p className={`${eyebrow} text-foreground/60`}>Your Write-up</p>
+                    <p className="text-sm font-semibold text-foreground">Your real week, mapped</p>
                   </div>
                 </div>
               </motion.div>
@@ -325,7 +325,9 @@ const TheRealWeekProject = () => {
               <div className="rounded-[1.25rem] border border-border bg-card p-5 sm:p-7 md:p-9">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-5">
                   <p className={`${eyebrow} text-foreground/70`}>Dinner Pattern Report</p>
-                  <p className="text-sm text-muted-foreground">The Rivera Household · Week of Oct 14</p>
+                  <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-foreground/80">
+                    Sample report
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-x-10 gap-y-6 py-7 md:grid-cols-2">
@@ -341,7 +343,7 @@ const TheRealWeekProject = () => {
 
 
                 <p className="border-t border-border pt-5 text-sm text-muted-foreground">
-                  Sample preview — your report is generated from your own week.
+                  Sample report — your write-up is based on your own week.
                 </p>
               </div>
             </div>
@@ -400,8 +402,9 @@ const TheRealWeekProject = () => {
                   Help us study the real week.
                 </h2>
                 <p className="mt-5 max-w-md text-lg leading-relaxed text-muted-foreground">
-                  Spots are limited so we can give every household a real report. Add your household
-                  and we'll be in touch when the next week opens.
+                  We're starting with 15 families so every household gets a real report. Add your
+                  household below and we'll email you within a day — study families use Family Food
+                  OS free and are never charged.
                 </p>
               </div>
 

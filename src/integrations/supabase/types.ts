@@ -744,6 +744,7 @@ export type Database = {
         Row: {
           consent: boolean
           created_at: string
+          current_planning_tool: string | null
           email: string
           household_type: string | null
           id: string
@@ -752,6 +753,7 @@ export type Database = {
         Insert: {
           consent?: boolean
           created_at?: string
+          current_planning_tool?: string | null
           email: string
           household_type?: string | null
           id?: string
@@ -760,6 +762,7 @@ export type Database = {
         Update: {
           consent?: boolean
           created_at?: string
+          current_planning_tool?: string | null
           email?: string
           household_type?: string | null
           id?: string

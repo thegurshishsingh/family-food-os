@@ -16,6 +16,15 @@ const HOUSEHOLD_SIZES = [
   "6+ people",
 ];
 
+const PLANNING_TOOLS = [
+  "Nothing",
+  "Mealime",
+  "Ollie",
+  "Plan to Eat",
+  "Notes or a spreadsheet",
+  "Other",
+];
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 Deno.serve(async (req) => {
@@ -39,10 +48,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { name, email, household_type, consent, website } = body as Record<
-      string,
-      unknown
-    >;
+    const {
+      name,
+      email,
+      household_type,
+      current_planning_tool,
+      consent,
+      website,
+    } = body as Record<string, unknown>;
 
     // Honeypot: bots fill the hidden "website" field. Pretend success silently.
     if (typeof website === "string" && website.trim() !== "") {
@@ -110,17 +123,40 @@ Deno.serve(async (req) => {
       cleanHousehold = household_type.trim();
     }
 
+    // Validate optional current planning tool against the known list.
+    let cleanPlanningTool: string | null = null;
+    if (
+      typeof current_planning_tool === "string" &&
+      current_planning_tool.trim() !== ""
+    ) {
+      if (!PLANNING_TOOLS.includes(current_planning_tool.trim())) {
+        return new Response(
+          JSON.stringify({ error: "Invalid planning tool selection" }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
+      }
+      cleanPlanningTool = current_planning_tool.trim();
+    }
+
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
     );
 
-    const { error } = await supabase.from("study_signups").insert({
-      name: cleanName,
-      email: normalizedEmail,
-      household_type: cleanHousehold,
-      consent: true,
-    });
+    const { data: inserted, error } = await supabase
+      .from("study_signups")
+      .insert({
+        name: cleanName,
+        email: normalizedEmail,
+        household_type: cleanHousehold,
+        current_planning_tool: cleanPlanningTool,
+        consent: true,
+      })
+      .select("id, created_at")
+      .single();
 
     if (error) {
       // The DB throttle trigger raises a check_violation when the same email
@@ -146,6 +182,45 @@ Deno.serve(async (req) => {
         },
       );
     }
+
+    // Queue confirmation and admin alert emails (non-blocking: failures are logged but never fail the signup).
+    const signedUpAt = inserted?.created_at
+      ? new Date(inserted.created_at).toUTCString()
+      : new Date().toUTCString();
+    const signupId = inserted?.id ?? crypto.randomUUID();
+
+    const emailJobs = await Promise.allSettled([
+      supabase.functions.invoke("send-transactional-email", {
+        body: {
+          templateName: "study-signup-confirmation",
+          recipientEmail: normalizedEmail,
+          idempotencyKey: `study-confirm-${signupId}`,
+          templateData: { name: cleanName },
+        },
+      }),
+      supabase.functions.invoke("send-transactional-email", {
+        body: {
+          templateName: "study-signup-admin-alert",
+          idempotencyKey: `study-admin-${signupId}`,
+          templateData: {
+            name: cleanName,
+            email: normalizedEmail,
+            householdType: cleanHousehold,
+            currentPlanningTool: cleanPlanningTool,
+            signedUpAt,
+          },
+        },
+      }),
+    ]);
+
+    emailJobs.forEach((result, idx) => {
+      const label = idx === 0 ? "study-signup-confirmation" : "study-signup-admin-alert";
+      if (result.status === "rejected") {
+        console.error(`[submit-study-signup] ${label} invoke rejected:`, result.reason);
+      } else if (result.value.error) {
+        console.error(`[submit-study-signup] ${label} invoke error:`, result.value.error);
+      }
+    });
 
     return new Response(JSON.stringify({ ok: true }), {
       status: 200,
