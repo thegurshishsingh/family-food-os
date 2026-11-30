@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { Helmet } from "react-helmet-async";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, Check, ClipboardList, LineChart, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -66,7 +67,22 @@ const eyebrow = "text-xs font-semibold uppercase tracking-[0.18em]";
 const headingClass = "font-sans font-bold tracking-tight text-foreground";
 
 const TheRealWeekProject = () => {
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
   const canonical = `${SITE_URL}/real-week-project`;
+
+  const rawFrom = searchParams.get("from")?.toLowerCase();
+  const initialPlanningTool =
+    rawFrom === "mealime" ? "Mealime" : rawFrom === "ollie" ? "Ollie" : undefined;
+
+  useEffect(() => {
+    if (location.hash === "#join") {
+      const el = document.getElementById("join");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth" });
+      }
+    }
+  }, [location.hash]);
 
   const articleSchema = {
     "@context": "https://schema.org",
@@ -409,7 +425,7 @@ const TheRealWeekProject = () => {
               </div>
 
               <div className="lg:pl-6">
-                <StudySignupForm />
+                <StudySignupForm initialPlanningTool={initialPlanningTool} />
               </div>
             </div>
           </div>

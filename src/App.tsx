@@ -28,6 +28,7 @@ import OAuthConsent from "./pages/OAuthConsent";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
 import Unsubscribe from "./pages/Unsubscribe";
+import Switching from "./pages/Switching";
 import NotFound from "./pages/NotFound";
 
 import { usePushOpenTracker } from "@/hooks/usePushOpenTracker";
@@ -43,6 +44,9 @@ const AppRoutes = () => {
       <Route path="/guides" element={<Guides />} />
       <Route path="/guides/the-dinner-pattern-report" element={<DinnerPatternReport />} />
       <Route path="/real-week-project" element={<TheRealWeekProject />} />
+      <Route path="/switching" element={<Switching />} />
+      <Route path="/coming-from-mealime" element={<Navigate to="/switching?from=mealime" replace />} />
+      <Route path="/coming-from-ollie" element={<Navigate to="/switching?from=ollie" replace />} />
       <Route path="/admin/study-signups" element={<StudySignupsAdmin />} />
       <Route path="/guides/:slug" element={<GuideArticle />} />
       <Route path="/privacy" element={<PrivacyPolicy />} />

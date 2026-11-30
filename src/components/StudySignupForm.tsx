@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
@@ -55,14 +55,26 @@ const signupSchema = z.object({
   }),
 });
 
-const StudySignupForm = () => {
+interface StudySignupFormProps {
+  initialPlanningTool?: string;
+}
+
+const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [householdSize, setHouseholdSize] = useState<string>("");
-  const [currentPlanningTool, setCurrentPlanningTool] = useState<string>("");
+  const [currentPlanningTool, setCurrentPlanningTool] = useState<string>(
+    initialPlanningTool && PLANNING_TOOLS.includes(initialPlanningTool) ? initialPlanningTool : ""
+  );
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (initialPlanningTool && PLANNING_TOOLS.includes(initialPlanningTool)) {
+      setCurrentPlanningTool((prev) => prev || initialPlanningTool);
+    }
+  }, [initialPlanningTool]);
   // Honeypot: real users never fill this hidden field
   const [honeypot, setHoneypot] = useState("");
   // Timing trap: when the form was first rendered

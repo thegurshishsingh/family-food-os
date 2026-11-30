@@ -152,6 +152,7 @@ const Landing = () => {
                   <a href="#why-different" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Why we're different</a>
                   <Link to="/guides" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Guides</Link>
                   <Link to="/real-week-project" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">The Real Week Project</Link>
+                  <Link to="/switching" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Switching from Mealime or Ollie?</Link>
                   <Link to="/signup" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Get started</Link>
                 </div>
                 <div className="space-y-2">

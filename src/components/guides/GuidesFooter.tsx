@@ -52,6 +52,9 @@ const GuidesFooter = () => (
             <Link to="/signup" className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent">
               Get started
             </Link>
+            <Link to="/switching" className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent">
+              Switching from Mealime or Ollie?
+            </Link>
             <a
               href="mailto:hello@familyfoodOS.com"
               className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent"
