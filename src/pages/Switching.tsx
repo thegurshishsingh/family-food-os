@@ -61,7 +61,7 @@ const Switching = () => {
 
       <main id="main-content">
         {/* Hero */}
-        <section className="px-4 pb-12 pt-10 sm:pb-16 sm:pt-16 md:pt-20">
+        <section className="px-4 pt-20 pb-12 sm:pt-24 sm:pb-16 md:pt-28 md:pb-20">
           <div className="container mx-auto max-w-3xl">
             <motion.div
               initial={{ opacity: 0, y: 14 }}
