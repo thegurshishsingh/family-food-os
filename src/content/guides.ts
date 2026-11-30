@@ -500,11 +500,6 @@ export const GUIDES: Guide[] = [
         text: "Pretending you'll never order takeout is how budgets blow up. You order anyway — just unplanned, expensive, and with a side of guilt. Build one or two takeout nights into the plan and the whole week relaxes. We go deep on this in [The 5 PM Dinner Panic](/guides/the-5pm-dinner-panic-why-families-order-takeout).",
       },
       {
-        type: "quote",
-        text: "Wednesday used to be the day my plan died. Now Wednesday is a leftover night on purpose, and the rest of the week actually survives.",
-        attribution: "A founding family",
-      },
-      {
         type: "h2",
         text: "The fix: plan for the week you'll actually have",
         id: "the-fix",
@@ -556,7 +551,6 @@ export const GUIDES: Guide[] = [
         items: [
           { value: "~30%", label: "of groceries the average household wastes" },
           { value: "$1,500+", label: "thrown away per family per year" },
-          { value: "−40%", label: "waste families see with a real plan" },
         ],
       },
       {
@@ -605,7 +599,7 @@ export const GUIDES: Guide[] = [
         type: "callout",
         tone: "sage",
         title: "Less waste, more saved",
-        text: "Families using a real plan typically cut food waste by around 40% and spend noticeably less on last-minute takeout. See the savings view in [How to Build a Weekly Dinner Rhythm](/guides/how-to-build-a-weekly-dinner-rhythm).",
+        text: "Planning around the week you actually have means buying only what fits your real nights — less food tossed on Sunday and fewer last-minute takeout orders. See [How to Build a Weekly Dinner Rhythm](/guides/how-to-build-a-weekly-dinner-rhythm).",
       },
       {
         type: "h2",
@@ -714,11 +708,6 @@ export const GUIDES: Guide[] = [
       {
         type: "p",
         text: "Planned takeout, by the way, is completely fine — that's the whole point of [planning around the week you actually have](/guides/real-week-dinner-guide). The goal isn't zero takeout. It's zero panic.",
-      },
-      {
-        type: "quote",
-        text: "The 5pm spiral was the worst part of my day. Now I open the app, dinner's already decided, and I just... start. It sounds small. It changed our evenings.",
-        attribution: "A founding family",
       },
       {
         type: "cta",

@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Sparkles, Star } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 
 const FinalCTA = () => {
@@ -31,7 +31,7 @@ const FinalCTA = () => {
             <span className="bg-gradient-to-r from-primary via-sage-dark to-primary bg-clip-text text-transparent">Already handled.</span>
           </h2>
           <p className="text-muted-foreground/80 text-base md:text-lg max-w-md mx-auto mb-8 leading-relaxed">
-            Join our founding families and let the system plan your whole week.
+            Tell us about your week and let the system plan dinner around it.
           </p>
           <Button size="lg" className="w-full sm:w-auto max-w-full px-6 sm:px-10 h-14 rounded-xl text-base sm:text-lg whitespace-normal bg-gradient-to-r from-primary to-sage-dark hover:from-primary/90 hover:to-sage-dark/90 shadow-[0_4px_24px_-4px_hsl(var(--primary)/0.5)]" asChild>
             <Link to="/signup" className="inline-flex items-center justify-center gap-2 text-center">
@@ -41,16 +41,7 @@ const FinalCTA = () => {
 
 
           {/* Trust row */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6">
-            <div className="flex items-center gap-1.5">
-              <div className="flex gap-0.5">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-accent text-accent" />
-                ))}
-              </div>
-              <span className="text-sm font-semibold text-foreground">Loved by busy families</span>
-            </div>
-            <span className="hidden sm:block w-px h-5 bg-border" aria-hidden="true" />
+          <div className="mt-8 flex items-center justify-center">
             <p className="text-xs text-muted-foreground/60">
               No credit card needed · Set up in 5 minutes · Cancel anytime
             </p>

@@ -185,13 +185,8 @@ const TheRealWeekProject = () => {
 
                 {/* Social proof */}
                 <div className="mt-6 flex max-w-md items-center gap-3 sm:mt-5">
-                  <div className="flex -space-x-2">
-                    <span className="h-6 w-6 rounded-full border-2 border-background bg-accent" />
-                    <span className="h-6 w-6 rounded-full border-2 border-background bg-sage" />
-                    <span className="h-6 w-6 rounded-full border-2 border-background bg-primary" />
-                  </div>
                   <p className="text-sm leading-snug text-muted-foreground">
-                    Families are joining this week. Spots are limited so every household gets a real report.
+                    Spots are limited so every household gets a real report.
                   </p>
                 </div>
               </motion.div>

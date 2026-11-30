@@ -23,22 +23,22 @@ const FAQS = [
   {
     question: "How does the grocery list work?",
     answer:
-      "Your list is auto-generated from your weekly plan. Shared ingredients across meals are merged so you don't buy three bunches of cilantro. Items are organized by aisle, and if you swap a meal, the list recalculates instantly. You can also mark pantry staples you already own so they never appear.",
+      "Your list is auto-generated from your weekly plan and grouped by category — produce, protein, dairy, pantry, frozen, snacks, and household. Shared ingredients are combined, you can check items off as you shop, and if you swap a meal, the list updates automatically.",
   },
   {
     question: "Can I plan for different schedules each week?",
     answer:
-      "Absolutely. The system learns your patterns — late meetings on Tuesdays, kids' sports on Thursdays — and adapts each week's plan accordingly. You can also add one-off events anytime and the plan will flex around them.",
+      "Yes. Before each week's plan is created, the weekly setup asks what kind of week you're having — like guests visiting, solo parenting, sports week, sick week, or a chaotic week — along with how busy it is and which nights you want for ordering in, eating out, or leftovers. Your plan is built around that week's reality.",
   },
   {
     question: "What happens after dinner?",
     answer:
-      "A quick check-in takes 10 seconds. Tap how it went — loved it, fine, or nope — and the system learns. Over time it gets sharper at picking meals your family actually wants to eat, and surfaces weekly insights so you can see the trends.",
+      "A quick evening check-in takes a few seconds. Tap what actually happened — like Cooked it, Loved it, Too much work, or Ordered instead — and the system remembers. Over time it uses your feedback to suggest better meals and surfaces weekly insights from your recent check-ins.",
   },
   {
     question: "Is there a free version?",
     answer:
-      "Yes. You can build weekly plans, use the grocery list, and track check-ins on the free plan. Premium unlocks unlimited plan history, advanced family insights, and the time-saved recap — but the core experience is designed to be useful at no cost.",
+      "Every new family gets 14 days free to try the full app. After that, it's $7.99 a month or $59 a year. Families who join by January 31, 2027 lock in a founding-family rate of $4.99 a month or $39 a year. You can cancel any time before your trial ends and you won't be charged — and we'll remind you before your first charge.",
   },
 ];
 

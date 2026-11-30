@@ -2,7 +2,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Star, Clock, Gauge, Timer, ChefHat, PackageOpen, Truck } from "lucide-react";
+import { ArrowRight, Clock, Gauge, Timer, ChefHat, PackageOpen, Truck } from "lucide-react";
 import { PhoneFrame, WeeklyPlanScreen } from "./screens";
 import { FloatingStatCard } from "./primitives";
 import { useMealMode } from "./MealModeContext";
@@ -14,27 +14,6 @@ const rotatingWords = [
   "planned.",
   "covered.",
 ];
-
-
-const RatingStrip = () => (
-  <div className="flex items-center gap-2.5">
-    <div className="flex -space-x-2">
-      {["from-primary to-sage-dark", "from-sky to-primary", "from-coral to-accent", "from-accent to-warm"].map((g, i) => (
-        <span key={i} className={`w-7 h-7 rounded-full bg-gradient-to-br ${g} border-2 border-background`} />
-      ))}
-    </div>
-    <div>
-      <div className="flex items-center gap-0.5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Star key={i} className="w-3 h-3 fill-accent text-accent" />
-        ))}
-      </div>
-      <p className="text-[11px] text-muted-foreground font-medium">
-        Loved by busy families reclaiming their evenings
-      </p>
-    </div>
-  </div>
-);
 
 const HeroSection = () => {
   const [wordIndex, setWordIndex] = useState(0);
@@ -123,8 +102,6 @@ const HeroSection = () => {
                 5-min setup · smarter every week
               </p>
             </div>
-
-            <RatingStrip />
           </motion.div>
 
           {/* Right — Phone (Weekly Plan) + floating cards */}
