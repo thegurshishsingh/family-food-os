@@ -48,7 +48,7 @@ const TermsOfService = () => {
             </h1>
             <p className="text-sm text-muted-foreground">Last updated: November 29, 2026</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Operated by [LEGAL ENTITY NAME], Texas
+              Operated by Family Food OS, Texas
             </p>
           </header>
 
@@ -164,7 +164,7 @@ const TermsOfService = () => {
               </h2>
               <p>
                 Family Food OS — including its name, design, software, guides, and branding —
-                belongs to [LEGAL ENTITY NAME]. You keep ownership of the household details, notes,
+                belongs to Family Food OS. You keep ownership of the household details, notes,
                 and custom meals you enter, and you give us permission to process them so we can
                 run the app for you.
               </p>
@@ -180,7 +180,7 @@ const TermsOfService = () => {
                 error-free.
               </p>
               <p>
-                To the fullest extent allowed by law, [LEGAL ENTITY NAME] is not liable for indirect,
+                To the fullest extent allowed by law, Family Food OS is not liable for indirect,
                 incidental, or consequential damages, or for any harm resulting from reliance on
                 AI-generated meal plans, recipes, or nutrition estimates. Our total liability for any
                 claim related to the service is limited to the amount you paid us in the 12 months

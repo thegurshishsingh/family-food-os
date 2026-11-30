@@ -48,7 +48,7 @@ const PrivacyPolicy = () => {
             </h1>
             <p className="text-sm text-muted-foreground">Last updated: November 29, 2026</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Operated by [LEGAL ENTITY NAME], Texas
+              Operated by Family Food OS, Texas
             </p>
           </header>
 
