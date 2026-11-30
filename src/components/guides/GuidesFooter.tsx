@@ -72,10 +72,18 @@ const GuidesFooter = () => (
         </div>
       </div>
 
-      <div className="mt-10 border-t border-primary-foreground/15 pt-5">
+      <div className="mt-10 border-t border-primary-foreground/15 pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <p className="text-xs text-primary-foreground/50">
           © {new Date().getFullYear()} Family Food OS · Made with care for busy families
         </p>
+        <div className="flex items-center gap-4 text-xs">
+          <Link to="/privacy" className="text-primary-foreground/70 transition-colors hover:text-accent">
+            Privacy
+          </Link>
+          <Link to="/terms" className="text-primary-foreground/70 transition-colors hover:text-accent">
+            Terms
+          </Link>
+        </div>
       </div>
     </div>
   </footer>

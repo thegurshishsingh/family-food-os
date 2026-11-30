@@ -165,8 +165,8 @@ const Landing = () => {
               {/* Legal + trust */}
               <div className="space-y-2">
                 <p className="font-semibold text-primary-foreground text-xs uppercase tracking-wider mb-3">Legal</p>
-                <a href="#" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Privacy Policy</a>
-                <a href="#" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Terms of Service</a>
+                <Link to="/privacy" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Privacy Policy</Link>
+                <Link to="/terms" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Terms of Service</Link>
                 <p className="text-[11px] text-sage-light/80 pt-3">
                   Your family's data is never sold. Ever.
                 </p>

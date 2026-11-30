@@ -106,6 +106,12 @@ const Signup = () => {
           </Button>
         </form>
 
+        <p className="text-center text-xs text-muted-foreground mt-4 leading-relaxed">
+          By creating an account, you agree to our{" "}
+          <Link to="/terms" className="text-primary hover:underline">Terms</Link> and{" "}
+          <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
+        </p>
+
         <p className="text-center text-sm text-muted-foreground mt-6">
           Already have an account?{" "}
           <Link to="/login" className="text-primary font-medium hover:underline">Log in</Link>
