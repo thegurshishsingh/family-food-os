@@ -19,6 +19,7 @@ import {
 
 interface EmailChangeEmailProps {
   siteName: string
+  oldEmail: string
   email: string
   newEmail: string
   confirmationUrl: string
@@ -26,7 +27,7 @@ interface EmailChangeEmailProps {
 
 const LOGO_URL = 'https://khotrjtyyrtyuvlzlzrd.supabase.co/storage/v1/object/public/email-assets/logo.jpg'
 
-export const EmailChangeEmail = ({ email, newEmail, confirmationUrl }: EmailChangeEmailProps) => (
+export const EmailChangeEmail = ({ oldEmail, newEmail, confirmationUrl }: EmailChangeEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
     <Preview>Confirm your new email for Family Food OS</Preview>
@@ -38,7 +39,7 @@ export const EmailChangeEmail = ({ email, newEmail, confirmationUrl }: EmailChan
         <Heading style={h1}>Confirm your email change</Heading>
         <Text style={text}>
           You requested to change your Family Food OS email from{' '}
-          <Link href={`mailto:${email}`} style={link}>{email}</Link>{' '}
+          <Link href={`mailto:${oldEmail}`} style={link}>{oldEmail}</Link>{' '}
           to{' '}
           <Link href={`mailto:${newEmail}`} style={link}>{newEmail}</Link>.
         </Text>

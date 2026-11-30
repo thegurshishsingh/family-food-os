@@ -1,4 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendTemplateEmail } from "../_shared/transactional-email-templates/send-email.ts";
+import { STUDY_ADMIN_NOTIFICATION_EMAIL } from "../_shared/transactional-email-templates/study-signup-admin-alert.tsx";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,6 +28,71 @@ const PLANNING_TOOLS = [
 ];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type EmailLogStatus = "sent" | "suppressed" | "failed";
+
+async function writeEmailLog(
+  supabase: any,
+  entry: {
+    templateName: string;
+    recipientEmail: string;
+    status: EmailLogStatus;
+    errorMessage?: string;
+  },
+) {
+  const { error } = await supabase.from("email_send_log").insert({
+    message_id: null,
+    template_name: entry.templateName,
+    recipient_email: entry.recipientEmail,
+    status: entry.status,
+    error_message: entry.errorMessage?.slice(0, 1000) ?? null,
+  });
+
+  if (error) {
+    console.error("[submit-study-signup] email log write failed:", {
+      code: error.code,
+      message: error.message,
+      templateName: entry.templateName,
+      status: entry.status,
+    });
+  }
+}
+
+async function sendStudyEmail(
+  supabase: any,
+  entry: {
+    templateName: "study-signup-confirmation" | "study-signup-admin-alert";
+    recipientEmail: string;
+    idempotencyKey: string;
+    templateData: Record<string, unknown>;
+  },
+) {
+  try {
+    const result = await sendTemplateEmail(
+      entry.templateName,
+      entry.recipientEmail,
+      {
+        templateData: entry.templateData,
+        idempotencyKey: entry.idempotencyKey,
+      },
+    );
+
+    await writeEmailLog(supabase, {
+      templateName: entry.templateName,
+      recipientEmail: entry.recipientEmail,
+      status: result.sent ? "sent" : "suppressed",
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[submit-study-signup] ${entry.templateName} send failed:`, message);
+    await writeEmailLog(supabase, {
+      templateName: entry.templateName,
+      recipientEmail: entry.recipientEmail,
+      status: "failed",
+      errorMessage: message,
+    });
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -183,42 +250,37 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Queue confirmation and admin alert emails (non-blocking: failures are logged but never fail the signup).
+    // Send both emails without allowing an email failure to fail the signup.
     const signedUpAt = inserted?.created_at
       ? new Date(inserted.created_at).toUTCString()
       : new Date().toUTCString();
     const signupId = inserted?.id ?? crypto.randomUUID();
 
     const emailJobs = await Promise.allSettled([
-      supabase.functions.invoke("send-transactional-email", {
-        body: {
-          templateName: "study-signup-confirmation",
-          recipientEmail: normalizedEmail,
-          idempotencyKey: `study-confirm-${signupId}`,
-          templateData: { name: cleanName },
-        },
+      sendStudyEmail(supabase, {
+        templateName: "study-signup-confirmation",
+        recipientEmail: normalizedEmail,
+        idempotencyKey: `study-confirm-${signupId}`,
+        templateData: { name: cleanName },
       }),
-      supabase.functions.invoke("send-transactional-email", {
-        body: {
-          templateName: "study-signup-admin-alert",
-          idempotencyKey: `study-admin-${signupId}`,
-          templateData: {
-            name: cleanName,
-            email: normalizedEmail,
-            householdType: cleanHousehold,
-            currentPlanningTool: cleanPlanningTool,
-            signedUpAt,
-          },
+      sendStudyEmail(supabase, {
+        templateName: "study-signup-admin-alert",
+        recipientEmail: STUDY_ADMIN_NOTIFICATION_EMAIL,
+        idempotencyKey: `study-admin-${signupId}`,
+        templateData: {
+          name: cleanName,
+          email: normalizedEmail,
+          householdType: cleanHousehold,
+          currentPlanningTool: cleanPlanningTool,
+          signedUpAt,
         },
       }),
     ]);
 
     emailJobs.forEach((result, idx) => {
-      const label = idx === 0 ? "study-signup-confirmation" : "study-signup-admin-alert";
       if (result.status === "rejected") {
-        console.error(`[submit-study-signup] ${label} invoke rejected:`, result.reason);
-      } else if (result.value.error) {
-        console.error(`[submit-study-signup] ${label} invoke error:`, result.value.error);
+        const label = idx === 0 ? "study-signup-confirmation" : "study-signup-admin-alert";
+        console.error(`[submit-study-signup] ${label} unexpected failure:`, result.reason);
       }
     });
 
