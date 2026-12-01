@@ -166,6 +166,16 @@ const Onboarding = () => {
         if (mealsError) throw mealsError;
       }
 
+      // Fire-and-forget welcome email for newly onboarded households; never block onboarding.
+      void supabase.functions
+        .invoke("send-welcome-email")
+        .then(({ error }) => {
+          if (error) console.error("[onboarding] welcome email failed:", error);
+        })
+        .catch((err) => {
+          console.error("[onboarding] welcome email error:", err);
+        });
+
       navigate("/planner");
     } catch (err: any) {
       toast({ variant: "destructive", title: "Error", description: err.message });

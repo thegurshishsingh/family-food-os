@@ -65,6 +65,7 @@ async function sendStudyEmail(
     recipientEmail: string;
     idempotencyKey: string;
     templateData: Record<string, unknown>;
+    replyTo?: string;
   },
 ) {
   try {
@@ -74,6 +75,7 @@ async function sendStudyEmail(
       {
         templateData: entry.templateData,
         idempotencyKey: entry.idempotencyKey,
+        replyTo: entry.replyTo,
       },
     );
 
@@ -262,6 +264,7 @@ Deno.serve(async (req) => {
         recipientEmail: normalizedEmail,
         idempotencyKey: `study-confirm-${signupId}`,
         templateData: { name: cleanName },
+        replyTo: "hello@familyfoodos.com",
       }),
       sendStudyEmail(supabase, {
         templateName: "study-signup-admin-alert",

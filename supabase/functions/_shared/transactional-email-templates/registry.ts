@@ -3,6 +3,7 @@ import * as React from 'npm:react@18.3.1'
 
 import { template as studySignupConfirmation } from './study-signup-confirmation.tsx'
 import { template as studySignupAdminAlert } from './study-signup-admin-alert.tsx'
+import { template as welcome } from './welcome.tsx'
 
 export interface TemplateEntry {
   component: React.ComponentType<any>
@@ -15,4 +16,5 @@ export interface TemplateEntry {
 export const TEMPLATES: Record<string, TemplateEntry> = {
   'study-signup-confirmation': studySignupConfirmation,
   'study-signup-admin-alert': studySignupAdminAlert,
+  'welcome': welcome,
 }

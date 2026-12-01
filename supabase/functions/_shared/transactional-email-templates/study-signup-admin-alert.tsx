@@ -17,7 +17,7 @@ import type { TemplateEntry } from './registry.ts'
 // Single clearly named setting for the study admin notification recipient.
 // Override with the STUDY_ADMIN_EMAIL environment secret if you want to change it without editing code.
 export const STUDY_ADMIN_NOTIFICATION_EMAIL =
-  Deno.env.get('STUDY_ADMIN_EMAIL') || 'marketingsinglestop@gmail.com'
+  Deno.env.get('STUDY_ADMIN_EMAIL') || 'mandeep@familyfoodos.com'
 
 interface StudySignupAdminAlertProps {
   name?: string | null
