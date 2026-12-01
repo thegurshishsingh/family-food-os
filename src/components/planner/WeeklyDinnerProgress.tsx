@@ -101,7 +101,7 @@ const WeeklyDinnerProgress = ({ days, checkedInDays, onRetroCheckin, isCurrentWe
 
       <CardContent className="py-4 px-4 sm:px-6">
         <div className="flex items-center justify-between mb-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="text-sm font-medium text-muted-foreground">
             Week progress
           </p>
           <AnimatePresence mode="wait">

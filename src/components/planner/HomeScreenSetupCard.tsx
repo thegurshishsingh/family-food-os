@@ -151,7 +151,7 @@ const HomeScreenSetupCard = () => {
 
               <div className="flex-1 min-w-0">
                 <h3 className="font-serif text-lg sm:text-xl font-semibold text-foreground leading-tight">
-                  Add Family Food OS to your Home Screen
+                  Add Family Food OS to your home screen
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
                   Use Family Food OS like an app and make dinner check-ins easier to remember.
@@ -178,7 +178,7 @@ const HomeScreenSetupCard = () => {
         <DialogContent className="max-w-2xl gap-0 max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="font-serif text-xl">
-              Add Family Food OS to your Home Screen
+              Add Family Food OS to your home screen
             </DialogTitle>
             <DialogDescription>
               It only takes a few seconds. Once added, Family Food OS opens like an app from your phone.

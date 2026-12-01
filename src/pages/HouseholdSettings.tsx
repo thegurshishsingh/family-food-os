@@ -176,7 +176,7 @@ const HouseholdSettings = () => {
     <AppLayout>
       <div className="max-w-2xl mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl md:text-3xl font-serif font-semibold text-foreground">Household Settings</h1>
+          <h1 className="text-2xl md:text-3xl font-serif font-semibold text-foreground">Household settings</h1>
           <Button onClick={handleSave} disabled={saving} className="gap-1.5">
             <Save className="w-4 h-4" />
             {saving ? "Saving..." : "Save"}
@@ -188,7 +188,7 @@ const HouseholdSettings = () => {
 
           {/* Family basics */}
           <Card>
-            <CardHeader><CardTitle className="text-lg font-serif">Family Basics</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-lg font-serif">Family basics</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="max-w-sm">
                 <Label>Household name</Label>
@@ -271,7 +271,7 @@ const HouseholdSettings = () => {
 
           {/* Food preferences */}
           <Card>
-            <CardHeader><CardTitle className="text-lg font-serif">Food Preferences</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-lg font-serif">Food preferences</CardTitle></CardHeader>
             <CardContent className="space-y-6">
               <div>
                 <Label className="text-sm font-medium">Cuisines liked</Label>
@@ -450,7 +450,7 @@ const HouseholdSettings = () => {
 
           {/* Saved Meals */}
           <Card>
-            <CardHeader><CardTitle className="text-lg font-serif">Saved Meals</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-lg font-serif">Saved meals</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <p className="text-sm text-muted-foreground">Add meals your family loves. These will be prioritized when generating weekly plans.</p>
               <div className="flex flex-col sm:flex-row gap-2 max-w-md">

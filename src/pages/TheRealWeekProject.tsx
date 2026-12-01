@@ -22,7 +22,7 @@ const STEPS = [
     num: "01",
     icon: ClipboardList,
     title: "Sign up and get your invite",
-    text: "Sign up here and we'll email you within a day. Create your free Family Food OS account using the same email address.",
+    text: "Join the study here, then create your free Family Food OS account with the same email. You can plan your first week tonight.",
   },
   {
     num: "02",
@@ -173,7 +173,7 @@ const TheRealWeekProject = () => {
                     asChild
                   >
                     <a href="#join">
-                      Find my Dinner Pattern <ArrowRight className="ml-2 h-4 w-4" />
+                      Join the study <ArrowRight className="ml-2 h-4 w-4" />
                     </a>
                   </Button>
                   <span className="text-center text-sm text-muted-foreground sm:text-left">Free · 7 days · 3 minutes a day</span>
@@ -419,7 +419,7 @@ const TheRealWeekProject = () => {
                 </h2>
                 <p className="mt-5 max-w-md text-lg leading-relaxed text-muted-foreground">
                   We're starting with 15 families so every household gets a real report. Add your
-                  household below and we'll email you within a day — study families use Family Food
+                  household below and we'll email you a confirmation right away — study families use Family Food
                   OS free and are never charged.
                 </p>
               </div>

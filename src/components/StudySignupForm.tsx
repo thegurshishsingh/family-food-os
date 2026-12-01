@@ -154,7 +154,7 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
           You're on the list
         </h3>
         <p className="mt-2 text-sm text-muted-foreground">
-          Thanks for joining The Real Week Project. We'll email you within a day with your link to
+          Thanks for joining The Real Week Project. We'll email you a confirmation right away with your link to
           get started — it's completely free.
         </p>
       </motion.div>
@@ -284,7 +284,7 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
             </>
           ) : (
             <>
-              Find my Dinner Pattern <ArrowRight className="ml-2 h-4 w-4" />
+              Join the study <ArrowRight className="ml-2 h-4 w-4" />
             </>
           )}
         </Button>

@@ -156,7 +156,7 @@ const SwapMealDialog = ({
             ) : (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-foreground uppercase tracking-wide">Your custom meal</p>
+                  <p className="text-sm font-medium text-muted-foreground">Your custom meal</p>
                   <button
                     type="button"
                     onClick={() => { setCustomOpen(false); setCustomName(""); setCustomDesc(""); }}

@@ -338,7 +338,7 @@ const TonightsEasiestWin = ({
             <span className="w-6 h-6 rounded-full bg-accent/15 flex items-center justify-center">
               <Zap className="w-3.5 h-3.5 text-accent" />
             </span>
-            <p className="text-[11px] uppercase tracking-wide font-medium text-muted-foreground">
+            <p className="text-sm font-medium text-muted-foreground">
               Tonight's easiest win
             </p>
           </div>
@@ -370,7 +370,7 @@ const TonightsEasiestWin = ({
           {/* Why this pick — the actual scoring factors, in plain language */}
           <div className="rounded-xl bg-muted/40 px-3 py-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-foreground">Why this pick</p>
+              <p className="text-sm font-medium text-muted-foreground">Why this pick</p>
               <button
                 type="button"
                 onClick={() => setShowWhy((v) => !v)}

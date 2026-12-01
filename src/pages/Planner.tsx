@@ -39,9 +39,8 @@ import { PlannerSkeleton } from "@/components/PageSkeletons";
 type PlanType = "full_week" | "partial_week" | null;
 
 /**
- * Overrides a plan day's macros with authoritative PER-SERVING values derived
- * from its ingredient list (falling back to stored values when ingredients
- * can't be matched). This keeps every nutrition display per single serving.
+ * Keeps saved per-serving macros stable; ingredient-derived values are only
+ * a fallback for meals missing nutrition, never a legacy-plan rescaling.
  */
 const withPerServingNutrition = (day: PlanDay, householdServings: number): PlanDay => {
   const m = resolvePerServingMacros(day, day.ingredients as any, householdServings);
@@ -567,15 +566,14 @@ const Planner = () => {
       <div className="max-w-5xl mx-auto overflow-x-hidden w-full">
         {/* Header */}
         <PageHeader
-          eyebrow="Never wonder what's for dinner"
           icon={CalendarDays}
-          title={household?.name ? `${toPossessive(household.name)} Week` : "Your Week"}
+          title={household?.name ? `${toPossessive(household.name)} week` : "Your week"}
           subtitle={plan ? formatWeekRange(plan.week_start) : "No plan yet"}
           action={
             plan ? (
               <Button onClick={() => setShowReplanConfirm(true)} disabled={generating} variant="outline" className="gap-2 rounded-xl">
                 <RefreshCw className="w-4 h-4" />
-                Replan This Week
+                {planIsFutureWeek ? "Replan this plan" : "Replan this week"}
               </Button>
             ) : undefined
           }
@@ -904,9 +902,9 @@ const Planner = () => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep Current Plan</AlertDialogCancel>
+            <AlertDialogCancel>Keep current plan</AlertDialogCancel>
             <AlertDialogAction onClick={() => { setShowReplanConfirm(false); setShowReplanSetup(true); }}>
-              Yes, Replan
+              Yes, replan
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

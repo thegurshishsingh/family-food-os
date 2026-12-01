@@ -8,7 +8,7 @@ export const MODE_CONFIG: Record<MealMode, { label: string; icon: typeof ChefHat
   cook: { label: "Cook", icon: ChefHat, color: "bg-primary text-primary-foreground" },
   leftovers: { label: "Leftovers", icon: RefreshCw, color: "bg-secondary text-secondary-foreground" },
   takeout: { label: "Takeout", icon: Truck, color: "bg-accent text-accent-foreground" },
-  dine_out: { label: "Dine Out", icon: Store, color: "bg-warm text-primary-foreground" },
+  dine_out: { label: "Dine out", icon: Store, color: "bg-warm text-primary-foreground" },
   emergency: { label: "Emergency", icon: Zap, color: "bg-destructive text-destructive-foreground" },
 };
 

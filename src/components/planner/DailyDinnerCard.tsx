@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { motion } from "framer-motion";
-import { Sparkles, Plus, ShoppingBag, Ban, Flame } from "lucide-react";
+import { Sparkles, Plus, ShoppingBag, Ban, Flame, ChefHat, Heart, BatteryLow, Check, RefreshCw } from "lucide-react";
 import { DAYS, MODE_CONFIG, type PlanDay, type FeedbackType } from "./types";
 import CheckInReward from "./CheckInReward";
 import { deriveCheckInOutcome } from "@/lib/checkInOutcome";
@@ -19,17 +19,17 @@ import {
 
 
 const COOK_ACTIONS = [
-  { value: "cooked_it", label: "Cooked it", emoji: "🍳", sentiment: "positive" },
-  { value: "ordered_instead", label: "Ordered instead", emoji: "📦", sentiment: "neutral" },
-  { value: "kids_loved", label: "Loved it", emoji: "😋", sentiment: "positive" },
-  { value: "too_much_work", label: "Too much work", emoji: "😮‍💨", sentiment: "neutral" },
+  { value: "cooked_it", label: "Cooked it", icon: ChefHat, sentiment: "positive" },
+  { value: "ordered_instead", label: "Ordered instead", icon: ShoppingBag, sentiment: "neutral" },
+  { value: "kids_loved", label: "Loved it", icon: Heart, sentiment: "positive" },
+  { value: "too_much_work", label: "Too much work", icon: BatteryLow, sentiment: "neutral" },
 ] as const;
 
 const TAKEOUT_ACTIONS = [
-  { value: "ordered_suggested", label: "Ordered the suggestion", emoji: "✅", sentiment: "positive" },
-  { value: "ordered_different", label: "Ordered something else", emoji: "🔄", sentiment: "neutral" },
-  { value: "takeout_loved", label: "Loved it", emoji: "😋", sentiment: "positive" },
-  { value: "takeout_skipped", label: "Skipped takeout", emoji: "🚫", sentiment: "neutral" },
+  { value: "ordered_suggested", label: "Ordered the suggestion", icon: Check, sentiment: "positive" },
+  { value: "ordered_different", label: "Ordered something else", icon: RefreshCw, sentiment: "neutral" },
+  { value: "takeout_loved", label: "Loved it", icon: Heart, sentiment: "positive" },
+  { value: "takeout_skipped", label: "Skipped takeout", icon: Ban, sentiment: "neutral" },
 ] as const;
 
 type QuickAction =
@@ -177,8 +177,8 @@ const DailyDinnerCard = ({
     return (
       <Card className="bg-primary/[0.03] border-primary/10">
         <CardContent className="p-5 sm:p-6">
-          <p className="text-[11px] font-medium tracking-wide text-muted-foreground/60 uppercase mb-2">
-            Tonight's Dinner
+          <p className="text-sm font-medium text-muted-foreground mb-2">
+            Tonight's dinner
           </p>
           <div className="flex items-center gap-2 mb-1">
             <h2 className="text-lg sm:text-xl font-serif font-semibold text-foreground">
@@ -279,8 +279,8 @@ const DailyDinnerCard = ({
     return (
       <Card className="border-dashed border-border/60 bg-card/50">
         <CardContent className="p-5 sm:p-6">
-          <p className="text-[11px] font-medium tracking-wide text-muted-foreground/60 uppercase mb-2">
-            Tonight's Dinner
+          <p className="text-sm font-medium text-muted-foreground mb-2">
+            Tonight's dinner
           </p>
           <h2 className="text-xl font-serif font-semibold text-foreground/70 mb-1">
             Tonight is open
@@ -353,8 +353,8 @@ const DailyDinnerCard = ({
     >
       <Card className="border-primary/10 shadow-sm">
         <CardContent className="p-5 sm:p-6">
-          <p className="text-[11px] font-medium tracking-wide text-muted-foreground/60 uppercase mb-2">
-            Tonight's Dinner
+          <p className="text-sm font-medium text-muted-foreground mb-2">
+            Tonight's dinner
           </p>
 
           <h2 className="text-xl sm:text-2xl font-serif font-semibold text-foreground mb-1">
@@ -367,7 +367,7 @@ const DailyDinnerCard = ({
             </p>
           )}
 
-          <p className="text-xs text-muted-foreground/50 mb-4">
+          <p className="text-xs text-muted-foreground mb-4">
             Your plan gets smarter when you check in.
           </p>
 
@@ -391,13 +391,15 @@ const DailyDinnerCard = ({
               const isSelected = selectedAction === action.value;
               const isPositive = action.sentiment === "positive";
               return (
-                <button
+                <Button
+                  type="button"
+                  variant="outline"
                   key={action.value}
                   onClick={() => handleQuickAction(action.value)}
                   disabled={saving}
                   className={`
                     relative flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-3 rounded-xl text-xs sm:text-sm font-medium
-                    transition-all duration-200 border min-w-0
+                    transition-all duration-200 border min-w-0 h-auto min-h-11 whitespace-normal
                     ${isSelected && saving
                       ? "border-primary bg-primary/10 text-primary scale-[0.97]"
                       : isPositive
@@ -407,12 +409,12 @@ const DailyDinnerCard = ({
                     disabled:opacity-50 disabled:pointer-events-none
                   `}
                 >
-                  <span className="text-sm sm:text-base">{action.emoji}</span>
-                  <span className="truncate">{action.label}</span>
+                  <action.icon size={18} className="shrink-0" aria-hidden="true" />
+                  <span>{action.label}</span>
                   {isSelected && saving && (
                     <div className="absolute right-2 sm:right-3 w-3.5 h-3.5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                   )}
-                </button>
+                </Button>
               );
             })}
           </div>

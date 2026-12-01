@@ -1,14 +1,10 @@
 /**
  * Frontend nutrition model — mirrors supabase/functions/_shared/nutrition.ts.
  *
- * Recipe ingredients are specified PER SINGLE SERVING. This module recomputes
- * per-serving macros directly from the ingredient list using a curated
- * per-100g reference table plus unit→grams conversions. The ingredient-derived
- * value is treated as the source of truth whenever we can confidently match
- * enough ingredients; otherwise we fall back to the stored (AI-reported) value.
- *
- * This guarantees the weekly plan always shows realistic PER-SERVING nutrition,
- * even for older plans whose stored macros were AI hallucinations.
+ * Stored meal macros are already per single serving and must stay stable on load.
+ * Ingredient references provide a fallback for meals with no stored nutrition.
+ * Legacy ingredient-serving detection is exclusively for recipe display scaling;
+ * it must not reinterpret a meal's stored per-serving nutrition.
  */
 
 export type Ingredient = {
@@ -478,22 +474,15 @@ export type StoredMacros = {
 /**
  * Resolve the authoritative PER-SERVING macros for a meal.
  *
- * Strategy:
- * - When we can confidently match the ingredient list (>=3 ingredients matched
- *   AND >=50% coverage), the ingredient-derived computation is the source of
- *   truth — this corrects AI hallucinations on existing plans.
- * - Ingredient lists are inconsistent: some are per-serving, some are
- *   whole-recipe. `toSingleServing` detects multi-serving totals and divides
- *   them down so every meal shows realistic per-serving numbers.
- * - Otherwise we fall back to the stored value (also normalized to one serving).
+ * Stored per-serving values take precedence, without division or re-estimation.
+ * Only meals missing stored calories use the ingredient-based fallback.
+ * Display-only legacy ingredient detection deliberately does not run here.
  */
 export const resolvePerServingMacros = (
   stored: StoredMacros | null | undefined,
   ingredients: Ingredient[] | null | undefined,
   householdServings = 1,
 ): Macros => {
-  const effectiveServings = detectIngredientBaseServings(ingredients, householdServings);
-  const computed = computeMacrosFromIngredients(ingredients, effectiveServings);
   const storedSafe: Macros = {
     calories: Number(stored?.calories) || 0,
     protein_g: Number(stored?.protein_g) || 0,
@@ -501,6 +490,10 @@ export const resolvePerServingMacros = (
     fat_g: Number(stored?.fat_g) || 0,
     fiber_g: Number(stored?.fiber_g) || 0,
   };
+
+  if (storedSafe.calories > 0) return storedSafe;
+
+  const computed = computeMacrosFromIngredients(ingredients, Math.max(1, householdServings));
 
   const coverage = computed.total > 0 ? computed.matched / computed.total : 0;
   const confident = computed.matched >= 3 && coverage >= 0.5 && computed.calories > 0;

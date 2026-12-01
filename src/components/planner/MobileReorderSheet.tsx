@@ -61,7 +61,7 @@ const MobileReorderSheet = ({ open, onOpenChange, days, onReorder }: MobileReord
     <Drawer open={open} onOpenChange={handleOpenChange}>
       <DrawerContent className="max-h-[85vh]">
         <DrawerHeader className="pb-2">
-          <DrawerTitle className="font-serif text-lg">Reorder Meals</DrawerTitle>
+          <DrawerTitle className="font-serif text-lg">Reorder meals</DrawerTitle>
           <DrawerDescription className="text-sm">
             {selectedIndex !== null
               ? `Now tap another day to swap with ${DAYS[orderedDays[selectedIndex].day_of_week].slice(0, 3)}'s meal.`

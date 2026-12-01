@@ -10,7 +10,7 @@ const GuidesFooter = () => (
           <div className="[&_*]:text-primary-foreground">
             <Logo size="sm" />
           </div>
-          <p className="max-w-xs text-xs leading-relaxed text-primary-foreground/70">
+          <p className="max-w-xs text-xs leading-relaxed text-primary-foreground">
             The weekly dinner system for busy families — built by parents tired of the 5pm scramble.
           </p>
         </div>
@@ -20,24 +20,24 @@ const GuidesFooter = () => (
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-primary-foreground">
               Guides
             </p>
-            <Link to="/guides" className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent">
+            <Link to="/guides" className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
               All guides
             </Link>
             <Link
               to="/guides/real-week-dinner-guide"
-              className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent"
+              className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline"
             >
               The Real Week Dinner Guide
             </Link>
             <Link
               to="/guides/the-dinner-pattern-report"
-              className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent"
+              className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline"
             >
               The Dinner Pattern Report
             </Link>
             <Link
               to="/real-week-project"
-              className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent"
+              className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline"
             >
               The Real Week Project
             </Link>
@@ -46,18 +46,18 @@ const GuidesFooter = () => (
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-primary-foreground">
               Product
             </p>
-            <Link to="/" className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent">
+            <Link to="/" className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
               How it works
             </Link>
-            <Link to="/signup" className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent">
-              Get started
+            <Link to="/signup" className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
+              Plan my first week
             </Link>
-            <Link to="/switching" className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent">
+            <Link to="/switching" className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
               Switching from Mealime or Ollie?
             </Link>
             <a
-              href="mailto:hello@familyfoodOS.com"
-              className="block text-xs text-primary-foreground/70 transition-colors hover:text-accent"
+              href="mailto:hello@familyfoodos.com"
+              className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline"
             >
               Contact us
             </a>
@@ -68,22 +68,22 @@ const GuidesFooter = () => (
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-primary-foreground">
             Family Food OS
           </p>
-          <p className="text-[11px] leading-relaxed text-primary-foreground/60">
+          <p className="text-xs leading-relaxed text-primary-foreground">
             Cook, leftovers, takeout, and dine-out in one plan that learns your real life.
           </p>
-          <p className="pt-2 text-[11px] text-sage-light/80">Your family's data is never sold. Ever.</p>
+          <p className="pt-2 text-xs text-primary-foreground">Your family's data is never sold. Ever.</p>
         </div>
       </div>
 
       <div className="mt-10 border-t border-primary-foreground/15 pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <p className="text-xs text-primary-foreground/50">
+        <p className="text-xs text-primary-foreground">
           © {new Date().getFullYear()} Family Food OS · Made with care for busy families
         </p>
         <div className="flex items-center gap-4 text-xs">
-          <Link to="/privacy" className="text-primary-foreground/70 transition-colors hover:text-accent">
+          <Link to="/privacy" className="text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
             Privacy
           </Link>
-          <Link to="/terms" className="text-primary-foreground/70 transition-colors hover:text-accent">
+          <Link to="/terms" className="text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
             Terms
           </Link>
         </div>

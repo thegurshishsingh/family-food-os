@@ -52,13 +52,6 @@ const HeroSection = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <div className="inline-flex items-center gap-2 mb-5 px-3 py-1.5 rounded-full bg-primary/8 border border-primary/15">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse-soft" />
-              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] text-primary leading-none">
-                Never Wonder What's For Dinner
-              </span>
-            </div>
-
             <h1 className="text-[clamp(1.95rem,8.5vw,2.6rem)] leading-[1.1] sm:text-5xl md:text-6xl font-serif font-semibold tracking-tight text-foreground mb-5">
               <span className="block">A whole week of</span>
               <span className="block sm:whitespace-nowrap">
@@ -94,7 +87,7 @@ const HeroSection = () => {
                 asChild
               >
                 <Link to="/signup">
-                  Plan this week's dinners <ArrowRight className="w-4 h-4 ml-2" />
+                  Plan my first week <ArrowRight className="w-4 h-4 ml-2" />
                 </Link>
               </Button>
               <p className="text-xs text-muted-foreground/70 flex items-center gap-1.5">

@@ -129,7 +129,7 @@ const Landing = () => {
           {/* Headline between image and footer content */}
           <div className="container px-4 max-w-5xl pt-10 md:pt-16">
             <h2 className="font-serif font-semibold text-primary-foreground text-3xl md:text-5xl lg:text-6xl leading-tight max-w-3xl">
-              Dinner doesn't have to be stressful. <span aria-hidden="true">🌿</span>
+              Dinner doesn't have to be stressful.
             </h2>
           </div>
           <div className="container px-4 max-w-5xl py-12 md:py-16">
@@ -139,7 +139,7 @@ const Landing = () => {
                 <div className="[&_*]:text-primary-foreground">
                   <Logo size="sm" />
                 </div>
-                <p className="text-xs text-primary-foreground/70 leading-relaxed max-w-xs">
+                <p className="text-xs text-primary-foreground leading-relaxed max-w-xs">
                   Built by parents who were tired of 5 pm chaos. We created the dinner system we wished existed — so every family can reclaim their evenings.
                 </p>
               </div>
@@ -148,37 +148,36 @@ const Landing = () => {
               <div className="grid grid-cols-2 gap-6 text-sm">
                 <div className="space-y-2">
                   <p className="font-semibold text-primary-foreground text-xs uppercase tracking-wider mb-3">Product</p>
-                  <a href="#how-it-works" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">How it works</a>
-                  <a href="#why-different" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Why we're different</a>
-                  <Link to="/guides" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Guides</Link>
-                  <Link to="/real-week-project" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">The Real Week Project</Link>
-                  <Link to="/switching" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Switching from Mealime or Ollie?</Link>
-                  <Link to="/signup" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Get started</Link>
+                  <a href="#how-it-works" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">How it works</a>
+                  <a href="#why-different" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Why we're different</a>
+                  <Link to="/guides" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Guides</Link>
+                  <Link to="/real-week-project" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">The Real Week Project</Link>
+                  <Link to="/switching" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Switching from Mealime or Ollie?</Link>
+                  <Link to="/signup" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Plan my first week</Link>
                 </div>
                 <div className="space-y-2">
                   <p className="font-semibold text-primary-foreground text-xs uppercase tracking-wider mb-3">Support</p>
-                  <a href="mailto:hello@familyfoodOS.com" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Contact us</a>
-                  <a href="#faq" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">FAQ</a>
-                  <a href="#" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">About</a>
+                  <a href="mailto:hello@familyfoodos.com" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Contact us</a>
+                  <a href="#faq" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">FAQ</a>
                 </div>
               </div>
 
               {/* Legal + trust */}
               <div className="space-y-2">
                 <p className="font-semibold text-primary-foreground text-xs uppercase tracking-wider mb-3">Legal</p>
-                <Link to="/privacy" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Privacy Policy</Link>
-                <Link to="/terms" className="block text-primary-foreground/70 hover:text-accent transition-colors text-xs">Terms of Service</Link>
-                <p className="text-[11px] text-sage-light/80 pt-3">
+                <Link to="/privacy" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Privacy Policy</Link>
+                <Link to="/terms" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Terms of Service</Link>
+                <p className="text-xs text-primary-foreground pt-3">
                   Your family's data is never sold. Ever.
                 </p>
               </div>
             </div>
 
             <div className="border-t border-primary-foreground/15 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2">
-              <p className="text-xs text-primary-foreground/50">
+              <p className="text-xs text-primary-foreground">
                 © {new Date().getFullYear()} Family Food OS
               </p>
-              <p className="text-[11px] text-primary-foreground/40">
+              <p className="text-xs text-primary-foreground">
                 Made with care for busy families
               </p>
             </div>

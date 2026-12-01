@@ -143,11 +143,11 @@ const Profile = () => {
   return (
     <AppLayout>
       <div className="max-w-lg mx-auto">
-        <h1 className="text-2xl font-serif font-semibold text-foreground mb-6">Your Profile</h1>
+        <h1 className="text-2xl font-serif font-semibold text-foreground mb-6">Your profile</h1>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Personal Info</CardTitle>
+            <CardTitle className="text-lg">Personal info</CardTitle>
             <CardDescription>Update your display name and profile picture.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">

@@ -43,11 +43,11 @@ type FeedbackEntry = {
 };
 
 const FEEDBACK_CONFIG: Record<string, { label: string; icon: typeof Heart; color: string }> = {
-  loved: { label: "Loved It", icon: Heart, color: "text-destructive" },
+  loved: { label: "Loved it", icon: Heart, color: "text-destructive" },
   okay: { label: "Okay", icon: Star, color: "text-muted-foreground" },
-  kids_refused: { label: "Kids Refused", icon: Baby, color: "text-accent" },
-  too_hard: { label: "Too Much Work", icon: ChefHat, color: "text-muted-foreground" },
-  good_leftovers: { label: "Good Leftovers", icon: RefreshCw, color: "text-primary" },
+  kids_refused: { label: "Kids refused", icon: Baby, color: "text-accent" },
+  too_hard: { label: "Too much work", icon: ChefHat, color: "text-muted-foreground" },
+  good_leftovers: { label: "Good leftovers", icon: RefreshCw, color: "text-primary" },
   reorder_worthy: { label: "Reorder-worthy", icon: Star, color: "text-accent" },
 };
 
@@ -151,8 +151,8 @@ const PlanHistory = () => {
 
         <Tabs defaultValue="plans">
           <TabsList className="mb-6">
-            <TabsTrigger value="plans">Plan History</TabsTrigger>
-            <TabsTrigger value="memory">Meal Memory</TabsTrigger>
+            <TabsTrigger value="plans">Plan history</TabsTrigger>
+            <TabsTrigger value="memory">Meal memory</TabsTrigger>
           </TabsList>
 
           <TabsContent value="plans">
@@ -298,8 +298,8 @@ const PlanHistory = () => {
               <Tabs defaultValue="loved">
                 <TabsList className="mb-6">
                   <TabsTrigger value="loved">❤️ Loved</TabsTrigger>
-                  <TabsTrigger value="kids_refused">👶 Kids Refused</TabsTrigger>
-                  <TabsTrigger value="good_leftovers">♻️ Good Leftovers</TabsTrigger>
+                  <TabsTrigger value="kids_refused">👶 Kids refused</TabsTrigger>
+                  <TabsTrigger value="good_leftovers">♻️ Good leftovers</TabsTrigger>
                   <TabsTrigger value="all">All</TabsTrigger>
                 </TabsList>
 

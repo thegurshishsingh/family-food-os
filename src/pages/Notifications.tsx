@@ -143,7 +143,7 @@ const NotificationsPage = () => {
     <AppLayout>
       <div className="max-w-2xl mx-auto space-y-6">
         <div>
-          <h1 className="text-2xl font-serif font-semibold text-foreground">Notifications & Check-ins</h1>
+          <h1 className="text-2xl font-serif font-semibold text-foreground">Notifications & check-ins</h1>
           <p className="text-sm text-muted-foreground mt-1">
             Choose when Family Food OS nudges you. Turn anything off whenever you want.
           </p>
@@ -158,7 +158,7 @@ const NotificationsPage = () => {
             </CardTitle>
             <CardDescription>
               {status === "unsupported"
-                ? "This browser doesn't support push notifications. Add Family Food OS to your Home Screen for the best experience."
+                ? "This browser doesn't support push notifications. Add Family Food OS to your home screen for the best experience."
                 : status === "denied"
                 ? "Notifications are blocked in your browser settings. Enable them there to continue."
                 : isSubscribed

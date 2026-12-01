@@ -1,4 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { AlertTriangle, TrendingUp, ChefHat, Clock, Flame, Zap, Info, Sparkles, Utensils, Target } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
@@ -28,7 +29,7 @@ const TOLERANCE_LABEL: Record<string, string> = {
 };
 
 function getScoreTier(score: number) {
-  if (score >= 80) return { label: "Very Realistic", color: "text-primary", bg: "bg-primary", barColor: "bg-primary" };
+  if (score >= 80) return { label: "Very realistic", color: "text-primary", bg: "bg-primary", barColor: "bg-primary" };
   if (score >= 60) return { label: "Moderate", color: "text-accent", bg: "bg-accent", barColor: "bg-accent" };
   return { label: "Ambitious", color: "text-destructive", bg: "bg-destructive", barColor: "bg-destructive" };
 }
@@ -255,21 +256,12 @@ const RealityScore = ({ plan, days = [], cookingTimeTolerance, healthGoal, numCh
             ) : (
               <TrendingUp className="w-5 h-5 text-primary mt-0.5 shrink-0" />
             )}
-            <div className="flex-1">
-              <div className="flex items-center justify-between mb-1">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2 mb-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className="font-semibold text-sm text-foreground">Reality Score</p>
-                  <button
-                    type="button"
-                    onClick={() => setShowFactors((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors underline underline-offset-2"
-                    aria-expanded={showFactors}
-                  >
-                    <Info className="w-3.5 h-3.5" />
-                    What factors into this score?
-                  </button>
+                  <p className="font-medium text-sm text-muted-foreground">Reality score</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <span className={`text-xs font-bold ${tier.color}`}>{tier.label}</span>
                   <span className="text-lg font-bold text-foreground tabular-nums">{score}</span>
                   <span className="text-xs text-muted-foreground">/100</span>
@@ -285,6 +277,17 @@ const RealityScore = ({ plan, days = [], cookingTimeTolerance, healthGoal, numCh
                   transition={{ duration: 0.8, ease: "easeOut", delay: 0.2 }}
                 />
               </div>
+
+              <Button
+                type="button"
+                variant="link"
+                onClick={() => setShowFactors((v) => !v)}
+                className="mt-2 h-auto min-h-9 px-0 text-[13px] font-medium text-muted-foreground gap-1.5 whitespace-normal justify-start text-left"
+                aria-expanded={showFactors}
+              >
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                What factors into this score?
+              </Button>
 
               {/* Expandable factors */}
               <AnimatePresence>
@@ -326,7 +329,7 @@ const RealityScore = ({ plan, days = [], cookingTimeTolerance, healthGoal, numCh
               {/* Why this score — 3 derived bullets */}
               {reasons.length > 0 && (
                 <div className="mt-3 pt-3 border-t border-border/40">
-                  <p className="text-[11px] font-semibold text-foreground mb-1.5 uppercase tracking-wide">Why this score</p>
+                  <p className="text-sm font-medium text-muted-foreground mb-1.5">Why this score</p>
                   <ul className="space-y-1.5">
                     {reasons.map((r, i) => {
                       const Icon = r.icon;

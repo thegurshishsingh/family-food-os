@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
-import { Search, Sparkles, Clock, Flame, ChefHat, Check, RotateCcw } from "lucide-react";
+import { Search, Clock, Flame, ChefHat, Check, RotateCcw } from "lucide-react";
 import { DAYS, type PlanDay } from "./types";
 import type { MealSuggestion } from "./SwapMealDialog";
 import { formatCalories, formatGrams } from "@/lib/nutritionFormat";
@@ -136,36 +136,39 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
   return (
     <>
       {/* Search bar */}
-      <div className="mb-5 glass-card rounded-2xl border border-border/40 p-3 sm:p-4">
-        <label className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-          <Sparkles className="w-3.5 h-3.5 text-primary" /> Search any meal
+      <div className="mb-4 sm:mb-5">
+        <label htmlFor="meal-search" className="hidden sm:block text-sm font-medium text-muted-foreground mb-2">
+          Search any meal
         </label>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
+        <div className="flex gap-2">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <Input
+              id="meal-search"
+              aria-label="Search any meal"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") handleSearch(); }}
-              placeholder="e.g. Chicken parmesan, Thai green curry…"
+              placeholder="Search any meal"
               maxLength={200}
               disabled={searching}
-              className="pl-9 h-11 text-sm bg-background/60"
+              className="pl-9 h-11 text-base sm:text-sm bg-background/60"
             />
           </div>
           <Button
             onClick={handleSearch}
             disabled={!query.trim() || searching}
-            className="h-11 gap-1.5 rounded-xl sm:min-w-[130px]"
+            aria-label={searching ? "Searching for a recipe" : "Find recipe"}
+            className="h-11 w-11 sm:w-auto p-0 sm:px-4 gap-1.5 rounded-xl shrink-0 sm:min-w-[130px]"
           >
             {searching ? (
               <>
                 <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                Searching…
+                <span className="hidden sm:inline">Searching…</span>
               </>
             ) : (
               <>
-                <Search className="w-4 h-4" /> Find recipe
+                <Search className="w-4 h-4" /> <span className="hidden sm:inline">Find recipe</span>
               </>
             )}
           </Button>
@@ -182,7 +185,7 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
             </Button>
           </div>
         ) : (
-          <p className="text-[11px] text-muted-foreground/80 mt-2 leading-relaxed">
+          <p className="hidden sm:block text-xs text-muted-foreground mt-2 leading-relaxed">
             We'll build the recipe with ingredients & nutrition, then you pick a day to add it.
           </p>
         )}
@@ -245,7 +248,7 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
                   {/* Ingredients */}
                   {previewMeal.ingredients && previewMeal.ingredients.length > 0 && (
                     <div>
-                      <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                      <h4 className="text-sm font-medium text-muted-foreground mb-1.5 flex items-center gap-1.5">
                         <ChefHat className="w-3 h-3" /> Ingredients
                       </h4>
                       <ul className="space-y-0.5">
@@ -265,7 +268,7 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
                   {/* Steps */}
                   {previewMeal.instructions && previewMeal.instructions.length > 0 && (
                     <div>
-                      <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-1.5">Steps</h4>
+                      <h4 className="text-sm font-medium text-muted-foreground mb-1.5">Steps</h4>
                       <ol className="space-y-1.5">
                         {previewMeal.instructions.map((step, i) => (
                           <li key={i} className="flex gap-2 text-xs text-muted-foreground">
@@ -279,7 +282,7 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
 
                   {/* Day picker */}
                   <div>
-                    <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-2">Add to which day?</h4>
+                    <h4 className="text-sm font-medium text-muted-foreground mb-2">Add to which day?</h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {orderedDays.map((d) => {
                         const isSelected = selectedDayId === d.id;

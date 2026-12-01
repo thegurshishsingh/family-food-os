@@ -31,15 +31,15 @@ export interface HeaderLocaleLabels {
 export const HEADER_LOCALES: Record<string, HeaderLocaleLabels> = {
   en: {
     login: "Log in",
-    ctaFull: "Start free",
-    ctaShort: "Start",
-    maxChars: { login: 8, ctaFull: 12, ctaShort: 6 },
+    ctaFull: "Plan my first week",
+    ctaShort: "Plan my first week",
+    maxChars: { login: 8, ctaFull: 18, ctaShort: 18 },
   },
   "en-US": {
     login: "Log in",
-    ctaFull: "Start free",
-    ctaShort: "Start",
-    maxChars: { login: 8, ctaFull: 12, ctaShort: 6 },
+    ctaFull: "Plan my first week",
+    ctaShort: "Plan my first week",
+    maxChars: { login: 8, ctaFull: 18, ctaShort: 18 },
   },
   "es": {
     login: "Entrar",

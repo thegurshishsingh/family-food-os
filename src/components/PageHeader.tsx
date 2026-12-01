@@ -3,7 +3,7 @@ import { LucideIcon } from "lucide-react";
 
 interface PageHeaderProps {
   /** Small uppercase eyebrow label shown in the pill badge */
-  eyebrow: string;
+  eyebrow?: string;
   /** Optional icon rendered inside the accent tile to the left of the title */
   icon?: LucideIcon;
   /** Main serif heading */
@@ -24,12 +24,12 @@ const PageHeader = ({ eyebrow, icon: Icon, title, subtitle, action, className }:
   return (
     <div className={`flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 mb-7 ${className ?? ""}`}>
       <div className="min-w-0">
-        <div className="inline-flex items-center gap-2 mb-3 px-3 py-1.5 rounded-full bg-primary/8 border border-primary/15">
+        {eyebrow && <div className="inline-flex items-center gap-2 mb-3 px-3 py-1.5 rounded-full bg-primary/8 border border-primary/15">
           <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse-soft" />
           <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-primary leading-none">
             {eyebrow}
           </span>
-        </div>
+        </div>}
         <div className="flex items-center gap-3">
           {Icon && (
             <div className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-br from-sky/15 to-primary/10 shrink-0">

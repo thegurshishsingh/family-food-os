@@ -10,7 +10,7 @@ import Logo from "@/components/Logo";
 import { getNameInitials } from "@/lib/displayName";
 
 const NAV = [
-  { to: "/planner", label: "Weekly Plan", icon: CalendarDays },
+  { to: "/planner", label: "Weekly plan", icon: CalendarDays },
   { to: "/history", label: "History", icon: History },
   { to: "/groceries", label: "Groceries", icon: ShoppingCart },
 ];
@@ -98,7 +98,7 @@ const AppLayout = ({ children }: { children: ReactNode }) => {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer gap-2 text-destructive focus:text-destructive">
-                  <LogOut className="w-4 h-4" /> Sign Out
+                  <LogOut className="w-4 h-4" /> Sign out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

@@ -264,7 +264,7 @@ const DayCard = ({
                 ) : (
                   <Shuffle className="w-3 h-3" />
                 )}
-                Swap Meal
+                Swap meal
               </button>
               <button
                 onClick={startEditing}
