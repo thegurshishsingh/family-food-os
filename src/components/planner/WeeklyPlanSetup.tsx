@@ -176,6 +176,22 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
     return true;
   };
 
+  const disabledAdvanceHint = (() => {
+    if (step === "takeout" && takeoutCount > 0 && takeoutDays.length < takeoutCount) {
+      const remaining = takeoutCount - takeoutDays.length;
+      return `Pick ${remaining === takeoutCount ? (takeoutCount === 1 ? "which night is" : `${takeoutCount} nights for`) : `${remaining} more`} takeout, or choose No takeout.`;
+    }
+    if (step === "dine_out" && dineOutCount > 0 && dineOutDays.length < dineOutCount) {
+      const remaining = dineOutCount - dineOutDays.length;
+      return `Pick ${remaining === dineOutCount ? (dineOutCount === 1 ? "which night is" : `${dineOutCount} nights for`) : `${remaining} more`} dine out, or choose No dine out.`;
+    }
+    if (step === "leftovers" && leftoverCount > 0 && leftoverDays.length < leftoverCount) {
+      const remaining = leftoverCount - leftoverDays.length;
+      return `Pick ${remaining === leftoverCount ? (leftoverCount === 1 ? "which night is" : `${leftoverCount} nights for`) : `${remaining} more`} leftovers, or choose No leftovers.`;
+    }
+    return null;
+  })();
+
   const next = () => {
     if (stepIdx < activeSteps.length - 1) setStep(activeSteps[stepIdx + 1]);
   };
@@ -823,6 +839,11 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
             </AnimatePresence>
 
             {/* Navigation */}
+            {disabledAdvanceHint && (
+              <p className="mt-4 text-xs text-accent-foreground bg-accent/15 border border-accent/30 rounded-lg px-3 py-2" role="status">
+                {disabledAdvanceHint}
+              </p>
+            )}
             <div className="flex justify-between mt-5 sm:mt-6">
               {stepIdx > 0 ? (
                 <Button variant="ghost" size="sm" onClick={back} className="gap-1.5 text-xs sm:text-sm">

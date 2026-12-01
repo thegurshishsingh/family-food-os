@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Shuffle, X, ChevronLeft, Hand, ArrowUpDown } from "lucide-react";
+import { Shuffle, X, ChevronLeft, Hand, ArrowUpDown, GripVertical, Eye } from "lucide-react";
 import {
   COACH_MARK_KEY,
   COACH_GESTURE_EVENT,
@@ -11,8 +11,22 @@ interface SwipeCoachMarkProps {
   show: boolean;
 }
 
+function detectTouchDevice(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    "ontouchstart" in window ||
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia("(pointer: coarse)").matches
+  );
+}
+
 const SwipeCoachMark = ({ show }: SwipeCoachMarkProps) => {
   const [visible, setVisible] = useState(false);
+  const [isTouch, setIsTouch] = useState(false);
+
+  useEffect(() => {
+    setIsTouch(detectTouchDevice());
+  }, []);
 
   useEffect(() => {
     if (!show) return;
@@ -64,33 +78,45 @@ const SwipeCoachMark = ({ show }: SwipeCoachMarkProps) => {
             <X className="w-3.5 h-3.5" />
           </button>
 
-          <p className="text-xs font-semibold mb-2.5">Quick gestures</p>
+          <p className="text-xs font-semibold mb-2.5">{isTouch ? "Quick gestures" : "Quick tips"}</p>
 
-          <div className="flex flex-col gap-2">
-            {/* Swipe left hint */}
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-0.5 text-accent shrink-0">
-                <ChevronLeft className="w-3.5 h-3.5 animate-pulse" />
-                <ChevronLeft className="w-3.5 h-3.5 animate-pulse -ml-2" />
+          {isTouch ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-0.5 text-accent shrink-0">
+                  <ChevronLeft className="w-3.5 h-3.5 animate-pulse" />
+                  <ChevronLeft className="w-3.5 h-3.5 animate-pulse -ml-2" />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Shuffle className="w-3.5 h-3.5 text-accent" />
+                  <span className="text-[11px]">Swipe left to swap</span>
+                </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <Shuffle className="w-3.5 h-3.5 text-accent" />
-                <span className="text-[11px]">Swipe left to swap</span>
+              <div className="flex items-center gap-2">
+                <Hand className="w-3.5 h-3.5 text-primary-foreground shrink-0" />
+                <span className="text-[11px]">Hold to view nutrition, ingredients & instructions</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <ArrowUpDown className="w-3.5 h-3.5 text-primary-foreground shrink-0" />
+                <span className="text-[11px]">Tap the arrows to reorder meals</span>
               </div>
             </div>
-
-            {/* Long press hint */}
-            <div className="flex items-center gap-2">
-              <Hand className="w-3.5 h-3.5 text-primary-foreground shrink-0" />
-              <span className="text-[11px]">Hold to view nutrition, ingredients & instructions</span>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <Shuffle className="w-3.5 h-3.5 text-accent shrink-0" />
+                <span className="text-[11px]">Click Swap on any day to replace a meal</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Eye className="w-3.5 h-3.5 text-primary-foreground shrink-0" />
+                <span className="text-[11px]">Click a meal to view recipe, ingredients & nutrition</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <GripVertical className="w-3.5 h-3.5 text-primary-foreground shrink-0" />
+                <span className="text-[11px]">Drag the grip handle on the left to reorder days</span>
+              </div>
             </div>
-
-            {/* Reorder hint */}
-            <div className="flex items-center gap-2">
-              <ArrowUpDown className="w-3.5 h-3.5 text-primary-foreground shrink-0" />
-              <span className="text-[11px]">Tap the arrows to reorder meals</span>
-            </div>
-          </div>
+          )}
 
           <button
             onClick={dismiss}

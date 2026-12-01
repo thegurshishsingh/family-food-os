@@ -11,16 +11,16 @@ import { Save, Plus, X, CalendarDays } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import NotificationsCard from "@/components/NotificationsCard";
-import WeeklyPlanReadyAnalytics from "@/components/WeeklyPlanReadyAnalytics";
+import { SettingsSkeleton } from "@/components/PageSkeletons";
 import { updateWithSync } from "@/lib/offlineSync";
 import { parseBudgetInput } from "@/lib/budget";
+import { CHILD_AGE_BANDS, syncChildAgeBandSlots } from "@/lib/childAgeBands";
 
 const CUISINES = ["Italian", "Mexican", "Chinese", "Japanese", "Indian", "Thai", "Mediterranean", "American", "Korean", "French", "Middle Eastern", "Vietnamese"];
 const DIETARY = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Keto", "Paleo", "Halal", "Kosher", "Low-sodium", "Nut-free"];
 const ALLERGIES = ["Peanuts", "Tree nuts", "Milk", "Eggs", "Fish", "Shellfish", "Wheat", "Soy", "Sesame"];
 const FOODS_TO_AVOID = ["Beef", "Pork", "Lamb", "Fish", "Shellfish", "Organ meats", "Tofu", "Mushrooms", "Spicy food", "Raw food"];
 const HEALTH_GOALS = ["Balanced family eating", "Lose weight", "Gain weight", "Higher protein", "Maintain"];
-const AGE_BANDS = ["0–1 (infant)", "1–3 (toddler)", "3–5 (preschool)", "5–10 (school age)", "10–13 (preteen)", "13–18 (teenager)"];
 
 const HouseholdSettings = () => {
   const { household, preferences, loading: hhLoading } = useHousehold();
@@ -56,7 +56,7 @@ const HouseholdSettings = () => {
       setName(household.name);
       setNumAdults(household.num_adults);
       setNumChildren(household.num_children);
-      setChildAgeBands(household.child_age_bands || []);
+      setChildAgeBands(syncChildAgeBandSlots(household.child_age_bands || [], household.num_children));
     }
     if (preferences) {
       setCuisinesLiked(preferences.cuisines_liked || []);
@@ -127,9 +127,10 @@ const HouseholdSettings = () => {
     if (!household) return;
     setSaving(true);
     try {
+      const cleanedAgeBands = childAgeBands.slice(0, numChildren).filter(Boolean);
       const hhRes = await updateWithSync(
         "households",
-        { name, num_adults: numAdults, num_children: numChildren, child_age_bands: childAgeBands },
+        { name, num_adults: numAdults, num_children: numChildren, child_age_bands: cleanedAgeBands },
         { id: household.id },
         "Household details",
       );
@@ -168,13 +169,7 @@ const HouseholdSettings = () => {
   };
 
   if (hhLoading) {
-    return (
-      <AppLayout>
-        <div className="flex items-center justify-center py-20">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        </div>
-      </AppLayout>
-    );
+    return <SettingsSkeleton />;
   }
 
   return (
@@ -190,7 +185,6 @@ const HouseholdSettings = () => {
 
         <div className="space-y-6">
           <NotificationsCard />
-          <WeeklyPlanReadyAnalytics />
 
           {/* Family basics */}
           <Card>
@@ -212,21 +206,62 @@ const HouseholdSettings = () => {
                 <div>
                   <Label>Children</Label>
                   <div className="flex items-center gap-3 mt-1.5">
-                    <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setNumChildren(Math.max(0, numChildren - 1))}>−</Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9"
+                      onClick={() => {
+                        const next = Math.max(0, numChildren - 1);
+                        setNumChildren(next);
+                        setChildAgeBands((prev) => syncChildAgeBandSlots(prev, next));
+                      }}
+                    >−</Button>
                     <span className="text-lg font-medium w-8 text-center">{numChildren}</span>
-                    <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setNumChildren(numChildren + 1)}>+</Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9"
+                      onClick={() => {
+                        const next = numChildren + 1;
+                        setNumChildren(next);
+                        setChildAgeBands((prev) => syncChildAgeBandSlots(prev, next));
+                      }}
+                    >+</Button>
                   </div>
                 </div>
               </div>
               {numChildren > 0 && (
-                <div>
-                  <Label>Children's age bands</Label>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {AGE_BANDS.map((band) => (
-                      <button key={band} onClick={() => toggleInList(childAgeBands, band, setChildAgeBands)}
-                        className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${childAgeBands.includes(band) ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border hover:bg-muted"}`}>
-                        {band}
-                      </button>
+                <div className="space-y-3">
+                  <div>
+                    <Label>Children's ages</Label>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Helps tailor textures, spice levels, and portions for each child.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {Array.from({ length: numChildren }).map((_, idx) => (
+                      <div key={idx} className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Child {idx + 1}</Label>
+                        <Select
+                          value={childAgeBands[idx] || ""}
+                          onValueChange={(val) => {
+                            setChildAgeBands((prev) => {
+                              const next = syncChildAgeBandSlots(prev, numChildren);
+                              next[idx] = val;
+                              return next;
+                            });
+                          }}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select age band" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {CHILD_AGE_BANDS.map((band) => (
+                              <SelectItem key={band} value={band}>{band}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
                     ))}
                   </div>
                 </div>

@@ -3,10 +3,10 @@ import { Utensils, Package, Bike, UtensilsCrossed, TrendingUp } from "lucide-rea
 type Mode = "cook" | "leftovers" | "takeout" | "dineout";
 
 const MODES: Record<Mode, { label: string; icon: typeof Utensils; cls: string }> = {
-  cook: { label: "Cook", icon: Utensils, cls: "bg-primary/10 text-primary" },
-  leftovers: { label: "Leftovers", icon: Package, cls: "bg-sky/15 text-sky" },
-  takeout: { label: "Takeout", icon: Bike, cls: "bg-coral/15 text-coral" },
-  dineout: { label: "Dine out", icon: UtensilsCrossed, cls: "bg-accent/20 text-accent-foreground" },
+  cook: { label: "Cook", icon: Utensils, cls: "bg-primary/15 text-primary border border-primary/25" },
+  leftovers: { label: "Leftovers", icon: Package, cls: "bg-sky/20 text-foreground border border-sky/35" },
+  takeout: { label: "Takeout", icon: Bike, cls: "bg-coral/20 text-foreground border border-coral/35" },
+  dineout: { label: "Dine out", icon: UtensilsCrossed, cls: "bg-accent/25 text-foreground border border-accent/40" },
 };
 
 const DAYS: { day: string; mode: Mode; meal: string; time: string; today?: boolean }[] = [
@@ -46,10 +46,10 @@ const RealityRing = ({ score = 84 }: { score?: number }) => {
 };
 
 export const WeeklyPlanScreen = () => (
-  <div className="px-3.5 pt-1 pb-2">
+  <div className="px-3.5 pt-1 pb-2 bg-background">
     <div className="flex items-center justify-between mb-3">
       <div>
-        <p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">This week</p>
+        <p className="text-[9px] font-bold uppercase tracking-wider text-foreground/70">This week</p>
         <h3 className="text-[16px] font-serif font-semibold text-foreground leading-tight">Your dinner plan</h3>
       </div>
       <div className="flex flex-col items-center">
@@ -68,10 +68,10 @@ export const WeeklyPlanScreen = () => (
           <div
             key={d.day}
             className={`flex items-center gap-2 rounded-xl px-2.5 py-2 border ${
-              d.today ? "border-primary/30 bg-primary/[0.06]" : "border-border/50 bg-background/60"
+              d.today ? "border-primary/50 bg-primary/10 shadow-xs" : "border-border bg-card shadow-xs"
             }`}
           >
-            <span className="w-7 text-[10px] font-bold text-muted-foreground shrink-0">{d.day}</span>
+            <span className="w-7 text-[10px] font-bold text-foreground/80 shrink-0">{d.day}</span>
             <div className="flex-1 min-w-0">
               <p className="text-[11px] font-semibold text-foreground truncate leading-tight">{d.meal}</p>
               <span className={`mt-0.5 inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[7px] font-bold uppercase ${m.cls}`}>
@@ -79,7 +79,7 @@ export const WeeklyPlanScreen = () => (
                 {m.label}
               </span>
             </div>
-            <span className="text-[8px] font-semibold text-muted-foreground/70 shrink-0">{d.time}</span>
+            <span className="text-[9px] font-semibold text-foreground/75 shrink-0">{d.time}</span>
           </div>
         );
       })}

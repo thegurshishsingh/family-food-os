@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
-import { Search, Sparkles, Clock, Flame, ChefHat, Check } from "lucide-react";
+import { Search, Sparkles, Clock, Flame, ChefHat, Check, RotateCcw } from "lucide-react";
 import { DAYS, type PlanDay } from "./types";
 import type { MealSuggestion } from "./SwapMealDialog";
 import { formatCalories, formatGrams } from "@/lib/nutritionFormat";
@@ -18,14 +18,37 @@ interface MealSearchProps {
   onAdded: (dayId: string, meal: MealSuggestion) => void;
 }
 
+const SEARCH_STAGES = [
+  "Finding recipe…",
+  "Building ingredients & nutrition…",
+  "Sizing for your household…",
+];
+const SEARCH_TIMEOUT_MS = 30_000;
+
 const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) => {
   const { toast } = useToast();
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  const [stageIdx, setStageIdx] = useState(0);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [previewMeal, setPreviewMeal] = useState<MealSuggestion | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const requestSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!searching) {
+      setStageIdx(0);
+      return;
+    }
+    const t1 = setTimeout(() => setStageIdx(1), 2500);
+    const t2 = setTimeout(() => setStageIdx(2), 8000);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [searching]);
 
   // Days ordered from today onward so the picker matches the plan view.
   const orderedDays = [...days].sort((a, b) => {
@@ -41,9 +64,12 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
       toast({ variant: "destructive", title: "Generate a plan first", description: "You need a weekly plan before adding meals." });
       return;
     }
+    const seq = ++requestSeqRef.current;
+    setSearchError(null);
     setSearching(true);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
-      const { data, error } = await supabase.functions.invoke("swap-meal", {
+      const invokePromise = supabase.functions.invoke("swap-meal", {
         body: {
           plan_day_id: days[0].id,
           household_id: householdId,
@@ -51,6 +77,14 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
           selected_meal: { meal_name: name, meal_description: "" },
         },
       });
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error("That took longer than 30 seconds. Please try again.")),
+          SEARCH_TIMEOUT_MS,
+        );
+      });
+      const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
+      if (seq !== requestSeqRef.current) return;
       if (error) throw error;
       if (data?.meal) {
         setPreviewMeal(data.meal);
@@ -61,9 +95,13 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
         throw new Error("No recipe returned");
       }
     } catch (err: any) {
-      toast({ variant: "destructive", title: "Couldn't find that recipe", description: err.message });
+      if (seq !== requestSeqRef.current) return;
+      const msg = err?.message || "Something went wrong while building that recipe.";
+      setSearchError(msg);
+      toast({ variant: "destructive", title: "Couldn't find that recipe", description: msg });
     } finally {
-      setSearching(false);
+      if (timeoutId) clearTimeout(timeoutId);
+      if (seq === requestSeqRef.current) setSearching(false);
     }
   };
 
@@ -123,7 +161,7 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
             {searching ? (
               <>
                 <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                Finding…
+                Searching…
               </>
             ) : (
               <>
@@ -132,9 +170,22 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
             )}
           </Button>
         </div>
-        <p className="text-[11px] text-muted-foreground/80 mt-2 leading-relaxed">
-          We'll build the recipe with ingredients & nutrition, then you pick a day to add it.
-        </p>
+        {searching ? (
+          <p className="text-xs text-primary font-medium mt-2 leading-relaxed" role="status" aria-live="polite">
+            {SEARCH_STAGES[stageIdx]}
+          </p>
+        ) : searchError ? (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-destructive/10 border border-destructive/20 px-3 py-2">
+            <p className="text-xs text-destructive">{searchError}</p>
+            <Button type="button" variant="outline" size="sm" onClick={handleSearch} className="h-7 text-xs gap-1">
+              <RotateCcw className="w-3 h-3" /> Try again
+            </Button>
+          </div>
+        ) : (
+          <p className="text-[11px] text-muted-foreground/80 mt-2 leading-relaxed">
+            We'll build the recipe with ingredients & nutrition, then you pick a day to add it.
+          </p>
+        )}
       </div>
 
       {/* Recipe + day picker dialog */}

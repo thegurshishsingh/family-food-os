@@ -25,6 +25,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { formatWeekRange } from "@/lib/weekDates";
 import { countPlanNights } from "@/lib/nightCounts";
+import { PlanHistorySkeleton } from "@/components/PageSkeletons";
 import { DAYS, MODE_CONFIG, type PlanDay, type WeeklyPlan } from "@/components/planner/types";
 import TrendCharts from "@/components/planner/TrendCharts";
 
@@ -134,13 +135,7 @@ const PlanHistory = () => {
   const byType = (type: string) => feedback.filter((f) => f.feedback === type);
 
   if (loading || hhLoading) {
-    return (
-      <AppLayout>
-        <div className="flex items-center justify-center py-20">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        </div>
-      </AppLayout>
-    );
+    return <PlanHistorySkeleton />;
   }
 
   return (

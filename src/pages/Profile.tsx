@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Camera, Save, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { updateWithSync } from "@/lib/offlineSync";
+import { getCleanDisplayName, getNameInitials } from "@/lib/displayName";
 
 const Profile = () => {
   const { user } = useAuth();
@@ -17,13 +18,16 @@ const Profile = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState("");
+  const [emailInput, setEmailInput] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingEmail, setSavingEmail] = useState(false);
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (!user) return;
+    setEmailInput(user.email ?? "");
     const fetchProfile = async () => {
       const { data } = await supabase
         .from("profiles")
@@ -31,7 +35,7 @@ const Profile = () => {
         .eq("user_id", user.id)
         .maybeSingle();
       if (data) {
-        setDisplayName(data.display_name ?? "");
+        setDisplayName(getCleanDisplayName(data.display_name, user.email) ?? "");
         setAvatarUrl(data.avatar_url);
       }
       setLoading(false);
@@ -41,10 +45,11 @@ const Profile = () => {
 
   const handleSave = async () => {
     if (!user) return;
+    const cleanName = displayName.trim();
     setSaving(true);
     const { queued, error } = await updateWithSync(
       "profiles",
-      { display_name: displayName },
+      { display_name: cleanName || null },
       { user_id: user.id },
       "Profile name",
     );
@@ -55,6 +60,26 @@ const Profile = () => {
       toast({ title: "Saved offline", description: "Will sync when you're back online." });
     } else {
       toast({ title: "Profile updated" });
+    }
+  };
+
+  const handleUpdateEmail = async () => {
+    if (!user) return;
+    const nextEmail = emailInput.trim();
+    if (!nextEmail || nextEmail.toLowerCase() === (user.email ?? "").toLowerCase()) return;
+    setSavingEmail(true);
+    const { error } = await supabase.auth.updateUser(
+      { email: nextEmail },
+      { emailRedirectTo: window.location.origin + "/profile" },
+    );
+    setSavingEmail(false);
+    if (error) {
+      toast({ variant: "destructive", title: "Could not update email", description: error.message });
+    } else {
+      toast({
+        title: "Check your inbox",
+        description: `We sent a confirmation link to ${nextEmail} to complete the email change.`,
+      });
     }
   };
 
@@ -102,9 +127,8 @@ const Profile = () => {
     }
   };
 
-  const initials = displayName
-    ? displayName.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2)
-    : "U";
+  const initials = getNameInitials(displayName, user?.email);
+  const emailChanged = emailInput.trim().toLowerCase() !== (user?.email ?? "").toLowerCase() && emailInput.trim().length > 3;
 
   if (loading) {
     return (
@@ -133,7 +157,7 @@ const Profile = () => {
                 <Avatar className="w-20 h-20 border-2 border-border">
                   <AvatarImage src={avatarUrl ?? undefined} alt={displayName} />
                   <AvatarFallback className="bg-secondary text-secondary-foreground text-xl font-medium">
-                    {initials}
+                    {initials ?? <User className="w-7 h-7" />}
                   </AvatarFallback>
                 </Avatar>
                 <div className="absolute inset-0 rounded-full bg-foreground/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -162,19 +186,43 @@ const Profile = () => {
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Your name"
               />
-            </div>
-
-            {/* Email (read-only) */}
-            <div className="space-y-2">
-              <Label>Email</Label>
-              <Input value={user?.email ?? ""} disabled className="bg-muted" />
-              <p className="text-xs text-muted-foreground">Email cannot be changed here.</p>
+              {!displayName.trim() && (
+                <p className="text-xs text-muted-foreground">
+                  Add your name so we can greet you personally instead of showing a blank profile.
+                </p>
+              )}
             </div>
 
             <Button onClick={handleSave} disabled={saving} className="w-full gap-2">
               <Save className="w-4 h-4" />
               {saving ? "Saving…" : "Save changes"}
             </Button>
+
+            {/* Email change */}
+            <div className="space-y-2 pt-4 border-t border-border">
+              <Label htmlFor="profileEmail">Email address</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="profileEmail"
+                  type="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="you@example.com"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleUpdateEmail}
+                  disabled={!emailChanged || savingEmail}
+                  className="shrink-0"
+                >
+                  {savingEmail ? "Sending…" : "Update"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                We'll send a confirmation link to verify your new email address before switching it.
+              </p>
+            </div>
           </CardContent>
         </Card>
       </div>

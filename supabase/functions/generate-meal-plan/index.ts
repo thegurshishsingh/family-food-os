@@ -611,16 +611,22 @@ function buildPrompt(
   // ── Family composition context ──
   if (household.child_age_bands?.length) {
     parts.push(`Children ages: ${household.child_age_bands.join(", ")}.`);
-    const hasToddlers = household.child_age_bands.some((b: string) => b.includes("0–1") || b.includes("1–3"));
-    const hasPreschool = household.child_age_bands.some((b: string) => b.includes("3–5"));
-    const hasTeens = household.child_age_bands.some((b: string) => b.includes("13–18"));
-    if (hasToddlers)
+    const hasInfants = household.child_age_bands.some((b: string) => b.includes("0–1") || b.toLowerCase().includes("infant"));
+    const hasToddlers = household.child_age_bands.some((b: string) => b.includes("1–3") || b.toLowerCase().includes("toddler"));
+    const hasPreschool = household.child_age_bands.some((b: string) => b.includes("3–5") || b.toLowerCase().includes("preschool"));
+    const hasSchoolAge = household.child_age_bands.some((b: string) => b.includes("5–10") || b.includes("10–13") || b.toLowerCase().includes("school") || b.toLowerCase().includes("preteen"));
+    const hasTeens = household.child_age_bands.some((b: string) => b.includes("13–18") || b.toLowerCase().includes("teen"));
+    if (hasInfants || hasToddlers)
       parts.push(
-        `⚠️ Family has toddlers/infants. Avoid choking hazards (whole grapes, nuts, popcorn, tough meats). Prefer soft, mild, easy-to-chew meals.`,
+        `⚠️ Family has infants/toddlers. Keep spice mild (serve any heat on the side), use soft easy-to-chew textures and finely diced/shredded meats, avoid choking hazards (whole grapes, nuts, popcorn, tough meats), and size portions for little appetites.`,
       );
     if (hasPreschool)
       parts.push(
-        `Preschool-age children present — include some fun, hands-on meals (tacos, build-your-own bowls, mini pizzas).`,
+        `Preschool-age children present — keep flavors mild and approachable, and include fun hands-on or deconstructed meals (tacos, build-your-own bowls, mini pizzas).`,
+      );
+    if (hasSchoolAge)
+      parts.push(
+        `School-age/preteen children present — include familiar, satisfying family staples with balanced veggies and protein.`,
       );
     if (hasTeens)
       parts.push(`Teenagers present — ensure generous portions and include higher-calorie/protein options.`);

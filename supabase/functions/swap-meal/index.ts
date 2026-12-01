@@ -840,39 +840,43 @@ async function buildCustomRecipe(
   selected_meal: any,
   lovableApiKey: string,
 ): Promise<any | null> {
-  const { data: hh } = await client
-    .from("households")
-    .select("num_adults, num_children")
-    .eq("id", household_id)
-    .single();
-  const { data: prefs } = await client
-    .from("household_preferences")
-    .select("allergies, dietary_preferences, foods_to_avoid")
-    .eq("household_id", household_id)
-    .maybeSingle();
+  const [hhRes, prefsRes] = await Promise.all([
+    client
+      .from("households")
+      .select("num_adults, num_children, child_age_bands")
+      .eq("id", household_id)
+      .single(),
+    client
+      .from("household_preferences")
+      .select("allergies, dietary_preferences, foods_to_avoid")
+      .eq("household_id", household_id)
+      .maybeSingle(),
+  ]);
+  const hh = hhRes.data;
+  const prefs = prefsRes.data;
+  const customServings = Math.max(1, (Number(hh?.num_adults) || 2) + (Number(hh?.num_children) || 0));
 
   const prompt = [
-    `The user wants to make this meal: "${selected_meal.meal_name}".`,
-    selected_meal.meal_description ? `Their description: "${selected_meal.meal_description}".` : "",
-    `Household: ${hh?.num_adults ?? 2} adults, ${hh?.num_children ?? 0} children.`,
+    `Create a family-friendly dinner recipe for "${selected_meal.meal_name}".`,
+    selected_meal.meal_description ? `Notes: "${selected_meal.meal_description}".` : "",
+    `Household: ${hh?.num_adults ?? 2} adults, ${hh?.num_children ?? 0} children (${customServings} servings total).`,
+    hh?.child_age_bands?.length ? `Children ages: ${hh.child_age_bands.join(", ")}.` : "",
     prefs?.allergies?.length ? `ALLERGIES (must avoid): ${prefs.allergies.join(", ")}.` : "",
     prefs?.dietary_preferences?.length ? `Dietary: ${prefs.dietary_preferences.join(", ")}.` : "",
     prefs?.foods_to_avoid?.length ? `FOODS TO AVOID: ${prefs.foods_to_avoid.join(", ")}.` : "",
-    `Infer the most likely classic recipe interpretation of this meal. If the description mentions specific ingredients, cuisine, or style, prioritize those signals.`,
-    `NUTRITION (PER SINGLE SERVING): SUM each ingredient's macros — never guess. Reference (cooked, per 100g): chicken breast 31g protein/165cal; chicken thigh 26g/209cal; ground beef 26g/250cal; salmon 22g/208cal; tofu 17g/144cal; canned chickpeas/beans drained 7g protein+7g fiber/120cal/20g carbs; cooked rice 2.7g/130cal/28g carbs; cooked pasta 6g/158cal/31g carbs; cheese 25g/400cal; olive oil 1 tbsp 14g fat/120cal. Conversions: 1 oz ≈ 28g (so 5 oz chicken ≈ 43g protein; 7.5 oz canned chickpeas ≈ 15g protein + 14g fiber). Sanity check: any meal with ≥4 oz meat AND a legume/grain side MUST show 35g+ protein. Return a sensible cuisine_type, prep_time_minutes, and a clean ingredient list using common grocery names (e.g. "chicken breast", "yellow onion", "olive oil") — NOT vague terms.`,
-    `Use distinct ingredients only — never list the same ingredient twice.`,
-    `Ingredient quantities MUST be for the FULL HOUSEHOLD (${Math.max(1, (Number(hh?.num_adults) || 2) + (Number(hh?.num_children) || 0))} servings total). Numeric amount in "quantity", unit in "unit" (cup, tbsp, tsp, lb, oz, piece, clove, etc.).`,
-    `Provide 6-10 step instructions.`,
+    `Ingredients: distinct common grocery names, quantities for the FULL HOUSEHOLD (${customServings} servings total), numeric "quantity" and unit in "unit".`,
+    `Nutrition: PER SINGLE SERVING (calories, protein_g, carbs_g, fat_g, fiber_g).`,
+    `Instructions: 6-8 clear, concise cooking steps.`,
   ]
     .filter(Boolean)
     .join("\n");
 
   const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(25_000),
     method: "POST",
     headers: { Authorization: `Bearer ${lovableApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "google/gemini-3-flash-preview",
+      model: "google/gemini-3.1-flash-lite",
       messages: [
         {
           role: "system",
@@ -947,7 +951,6 @@ async function buildCustomRecipe(
       seen.set(key, { ...ing });
     }
   }
-  const customServings = Math.max(1, (Number(hh?.num_adults) || 2) + (Number(hh?.num_children) || 0));
   built.ingredients = ensureHouseholdServingsIngredients(Array.from(seen.values()), customServings);
 
   const macros = normalizeMacros(

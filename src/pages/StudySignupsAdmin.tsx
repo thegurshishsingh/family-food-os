@@ -119,6 +119,9 @@ const StudySignupsAdmin = () => {
           </div>
           <div className="flex items-center gap-2">
             <Button variant="outline" asChild>
+              <Link to="/admin/analytics">Engagement Analytics</Link>
+            </Button>
+            <Button variant="outline" asChild>
               <Link to="/real-week-project">Back to project</Link>
             </Button>
             <Button onClick={exportCsv} disabled={signups.length === 0}>

@@ -14,7 +14,6 @@ import SwipeCoachMark from "@/components/planner/SwipeCoachMark";
 import RealityScore from "@/components/planner/RealityScore";
 import WhatWeLearnedCard from "@/components/planner/WhatWeLearnedCard";
 import TimeSavedRecap from "@/components/planner/TimeSavedRecap";
-import WeeklySummary from "@/components/planner/WeeklySummary";
 import DayCard from "@/components/planner/DayCard";
 import SwapMealDialog, { type MealSuggestion } from "@/components/planner/SwapMealDialog";
 import DailyDinnerCard from "@/components/planner/DailyDinnerCard";
@@ -34,6 +33,8 @@ import { DAYS, type PlanDay, type WeeklyPlan, type FeedbackType, type MealMode }
 import { resolvePerServingMacros } from "@/lib/nutrition";
 import { formatStartDay, formatWeekRange, getLocalDateString, isPlanCurrentWeek, isPlanFutureWeek } from "@/lib/weekDates";
 import { countSetupNights } from "@/lib/nightCounts";
+import { toPossessive } from "@/lib/possessive";
+import { PlannerSkeleton } from "@/components/PageSkeletons";
 
 type PlanType = "full_week" | "partial_week" | null;
 
@@ -128,8 +129,7 @@ const Planner = () => {
       navigate("/onboarding");
       return;
     }
-    loadPlan();
-    loadSavedMealNames();
+    void Promise.all([loadPlan(), loadSavedMealNames()]);
   }, [household, hhLoading]);
 
   const loadSavedMealNames = async () => {
@@ -556,16 +556,7 @@ const Planner = () => {
   const handleDragEnd = () => { setDraggedDayId(null); setDragOverDayId(null); };
 
   if (loading || hhLoading) {
-    return (
-      <AppLayout>
-        <div className="flex items-center justify-center py-20">
-          <div className="text-center">
-            <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-muted-foreground">Loading your plan...</p>
-          </div>
-        </div>
-      </AppLayout>
-    );
+    return <PlannerSkeleton />;
   }
 
   const planIsCurrentWeek = plan ? isPlanCurrentWeek(plan.week_start) : false;
@@ -578,7 +569,7 @@ const Planner = () => {
         <PageHeader
           eyebrow="Never wonder what's for dinner"
           icon={CalendarDays}
-          title={household?.name ? `${household.name}'s Week` : "Your Week"}
+          title={household?.name ? `${toPossessive(household.name)} Week` : "Your Week"}
           subtitle={plan ? formatWeekRange(plan.week_start) : "No plan yet"}
           action={
             plan ? (
@@ -824,8 +815,6 @@ const Planner = () => {
         )}
 
         {household && <WhatWeLearnedCard householdId={household.id} />}
-
-        <WeeklySummary days={days} healthGoal={preferences?.health_goal} />
 
         {household && <WeeklyInsights householdId={household.id} />}
 

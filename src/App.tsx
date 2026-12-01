@@ -18,6 +18,7 @@ import GuideArticle from "./pages/GuideArticle";
 import TheRealWeekProject from "./pages/TheRealWeekProject";
 import DinnerPatternReport from "./pages/DinnerPatternReport";
 import StudySignupsAdmin from "./pages/StudySignupsAdmin";
+import AdminAnalytics from "./pages/AdminAnalytics";
 import Groceries from "./pages/Groceries";
 import FamilyProfile from "./pages/FamilyProfile";
 import HouseholdSettings from "./pages/HouseholdSettings";
@@ -48,6 +49,7 @@ const AppRoutes = () => {
       <Route path="/coming-from-mealime" element={<Navigate to="/switching?from=mealime" replace />} />
       <Route path="/coming-from-ollie" element={<Navigate to="/switching?from=ollie" replace />} />
       <Route path="/admin/study-signups" element={<StudySignupsAdmin />} />
+      <Route path="/admin/analytics" element={<AdminAnalytics />} />
       <Route path="/guides/:slug" element={<GuideArticle />} />
       <Route path="/privacy" element={<PrivacyPolicy />} />
       <Route path="/terms" element={<TermsOfService />} />

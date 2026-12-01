@@ -7,6 +7,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CalendarDays, ShoppingCart, Settings, LogOut, User, History, Bell } from "lucide-react";
 import Logo from "@/components/Logo";
+import { getNameInitials } from "@/lib/displayName";
 
 const NAV = [
   { to: "/planner", label: "Weekly Plan", icon: CalendarDays },
@@ -80,7 +81,7 @@ const AppLayout = ({ children }: { children: ReactNode }) => {
                   <Avatar className="h-7 w-7">
                     {avatarUrl && <AvatarImage src={avatarUrl} alt={displayName ?? "Avatar"} />}
                     <AvatarFallback className="text-xs bg-muted text-muted-foreground">
-                      {displayName ? displayName.charAt(0).toUpperCase() : <User className="w-3.5 h-3.5" />}
+                      {getNameInitials(displayName, user?.email) ?? <User className="w-3.5 h-3.5" />}
                     </AvatarFallback>
                   </Avatar>
                 </button>

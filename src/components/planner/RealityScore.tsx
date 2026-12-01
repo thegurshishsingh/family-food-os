@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { AlertTriangle, TrendingUp, ChefHat, Clock, Flame, Zap, Info, Sparkles, Utensils } from "lucide-react";
+import { AlertTriangle, TrendingUp, ChefHat, Clock, Flame, Zap, Info, Sparkles, Utensils, Target } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
 import type { WeeklyPlan, PlanDay } from "./types";
@@ -33,7 +33,7 @@ function getScoreTier(score: number) {
   return { label: "Ambitious", color: "text-destructive", bg: "bg-destructive", barColor: "bg-destructive" };
 }
 
-function computeBreakdown(days: PlanDay[]) {
+function computeBreakdown(days: PlanDay[], healthGoal?: string | null) {
   if (!days.length) return null;
 
   const counts = countPlanNights(days);
@@ -42,6 +42,7 @@ function computeBreakdown(days: PlanDay[]) {
   const avgPrep = cookDays.length ? Math.round(totalPrepMin / cookDays.length) : 0;
   const cookRatio = Math.round((counts.cook / days.length) * 100);
   const avgCal = Math.round(days.reduce((s, d) => s + (d.calories || 0), 0) / days.length);
+  const goalLabel = healthGoal?.trim() || "Balanced family eating";
 
   return [
     { icon: ChefHat, label: "Cook nights", value: `${counts.cook} of ${days.length}`, detail: `${cookRatio}%` },
@@ -49,6 +50,7 @@ function computeBreakdown(days: PlanDay[]) {
     { icon: Zap, label: "Convenience nights", value: `${counts.convenience}`, detail: "takeout / dine out" },
     { icon: Clock, label: "Avg prep (cook)", value: `${avgPrep} min`, detail: avgPrep <= 25 ? "Quick" : avgPrep <= 40 ? "Medium" : "Long" },
     { icon: Flame, label: "Avg cal / serving", value: `${avgCal.toLocaleString()}`, detail: "per serving" },
+    { icon: Target, label: "Health goal", value: goalLabel, detail: "" },
   ];
 }
 
@@ -239,7 +241,7 @@ const RealityScore = ({ plan, days = [], cookingTimeTolerance, healthGoal, numCh
   const score = plan.reality_score || 0;
   const tier = getScoreTier(score);
   const isLow = score < 60;
-  const breakdown = computeBreakdown(days);
+  const breakdown = computeBreakdown(days, healthGoal);
   const reasons = buildReasons(days, healthGoal);
   const factorDetails = computeFactorDetails(days, cookingTimeTolerance, healthGoal, numChildren);
 
@@ -343,14 +345,14 @@ const RealityScore = ({ plan, days = [], cookingTimeTolerance, healthGoal, numCh
 
           {/* Breakdown metrics */}
           {breakdown && (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-3 pt-3 border-t border-border/40">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-3 pt-3 border-t border-border/40">
               {breakdown.map((metric) => (
                 <div key={metric.label} className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-lg bg-muted/40 flex items-center justify-center shrink-0">
                     <metric.icon className="w-3.5 h-3.5 text-muted-foreground" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-foreground leading-tight">{metric.value}</p>
+                    <p className="text-xs font-bold text-foreground leading-tight truncate" title={metric.value}>{metric.value}</p>
                     <p className="text-[10px] text-muted-foreground leading-tight truncate">{metric.label}</p>
                   </div>
                 </div>

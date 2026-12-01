@@ -319,6 +319,11 @@ const TonightsEasiestWin = ({
   if (checkedIn || loading || options.length === 0) return null;
 
   const [top, ...rest] = options;
+  // Only show this card when it recommends something different from tonight's planned meal;
+  // otherwise Tonight's Dinner already shows the exact same meal right below.
+  if (top.kind === "plan" || (todayDay?.meal_name && norm(top.title) === norm(todayDay.meal_name))) {
+    return null;
+  }
   const Icon = KIND_META[top.kind].icon;
   const topSignals = [...top.signals].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 4);
   const basedOn = checkins.length

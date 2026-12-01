@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
 import { useHousehold } from "@/hooks/useHousehold";
 import AppLayout from "@/components/AppLayout";
 import PageHeader from "@/components/PageHeader";
@@ -8,7 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ShoppingCart, Download, ArrowLeftRight } from "lucide-react";
+import { ShoppingCart, Share2, Printer, ArrowLeftRight } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { GroceriesSkeleton } from "@/components/PageSkeletons";
 
 type GroceryItem = {
   id: string;
@@ -27,15 +28,20 @@ const CATEGORY_EMOJI: Record<string, string> = {
 };
 
 const Groceries = () => {
-  const { household } = useHousehold();
+  const { household, loading: hhLoading } = useHousehold();
+  const { toast } = useToast();
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [planId, setPlanId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!household) return;
+    if (hhLoading) return;
+    if (!household) {
+      setLoading(false);
+      return;
+    }
     loadGroceries();
-  }, [household]);
+  }, [household, hhLoading]);
 
   const loadGroceries = async () => {
     if (!household) return;
@@ -76,14 +82,56 @@ const Groceries = () => {
 
   const checkedCount = items.filter((i) => i.is_checked).length;
 
-  if (loading) {
-    return (
-      <AppLayout>
-        <div className="flex items-center justify-center py-20">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        </div>
-      </AppLayout>
+  const buildPlainTextList = () => {
+    const lines: string[] = ["Grocery List", ""];
+    for (const group of groupedByCategory) {
+      lines.push(group.category.toUpperCase());
+      for (const item of group.items) {
+        const mark = item.is_checked ? "[x]" : "[ ]";
+        const qty = item.quantity ? ` — ${item.quantity}` : "";
+        lines.push(`${mark} ${item.item_name}${qty}`);
+      }
+      lines.push("");
+    }
+    return lines.join("\n").trim();
+  };
+
+  const handleExport = async () => {
+    if (items.length === 0) return;
+    const text = buildPlainTextList();
+    const isTouch = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
+    if (isTouch && typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title: "Grocery List", text });
+        return;
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ title: "Grocery list copied!", description: "Grouped by aisle and ready to paste." });
+    } catch {
+      toast({ variant: "destructive", title: "Could not copy list", description: "Try Print instead." });
+    }
+  };
+
+  const handlePrint = () => {
+    if (items.length === 0) return;
+    const text = buildPlainTextList();
+    const escapeHtml = (s: string) =>
+      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const printWin = window.open("", "_blank");
+    if (!printWin) return;
+    printWin.document.write(
+      `<html><head><title>Grocery List</title><style>body{font-family:system-ui,sans-serif;max-width:600px;margin:32px auto;padding:0 20px;line-height:1.6}pre{white-space:pre-wrap;font-family:inherit;font-size:14px}</style></head><body><pre>${escapeHtml(text)}</pre></body></html>`,
     );
+    printWin.document.close();
+    printWin.print();
+  };
+
+  if (loading || hhLoading) {
+    return <GroceriesSkeleton />;
   }
 
   return (
@@ -95,9 +143,29 @@ const Groceries = () => {
           title="Grocery List"
           subtitle={items.length > 0 ? `${checkedCount}/${items.length} items checked` : "No groceries yet"}
           action={
-            <Button variant="outline" size="sm" className="gap-1.5 rounded-xl" disabled>
-              <Download className="w-4 h-4" /> Export
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 rounded-xl"
+                disabled={items.length === 0}
+                onClick={handleExport}
+              >
+                <Share2 className="w-4 h-4" /> Export
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 rounded-xl"
+                disabled={items.length === 0}
+                onClick={handlePrint}
+              >
+                <Printer className="w-4 h-4" /> Print
+              </Button>
+              {items.length === 0 && (
+                <span className="text-xs text-muted-foreground">Generate a plan first to export.</span>
+              )}
+            </div>
           }
         />
 

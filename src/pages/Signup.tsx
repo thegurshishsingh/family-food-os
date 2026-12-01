@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Mail } from "lucide-react";
 import Logo from "@/components/Logo";
 import { useToast } from "@/hooks/use-toast";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
@@ -16,19 +16,40 @@ const Signup = () => {
     description: "Create a free Family Food OS account in two minutes and start planning weekly dinners that fit your real life.",
     canonical: "/signup",
   });
+  const [firstName, setFirstName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resending, setResending] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedName = firstName.trim();
+    if (!trimmedName) {
+      toast({ variant: "destructive", title: "First name required", description: "Please enter your first name." });
+      return;
+    }
     setLoading(true);
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
-      options: { emailRedirectTo: window.location.origin + "/onboarding" },
+      options: {
+        emailRedirectTo: window.location.origin + "/onboarding",
+        data: { full_name: trimmedName, first_name: trimmedName },
+      },
     });
     setLoading(false);
     if (error) {
@@ -37,15 +58,33 @@ const Signup = () => {
     }
     // If email confirmation is required, session will be null
     if (!data.session) {
+      setPendingEmail(email.trim());
+      setResendCooldown(60);
       toast({
         title: "Check your email",
         description: "We sent you a verification link. Click it to activate your account.",
       });
-      setEmail("");
       setPassword("");
     } else {
       navigate("/onboarding");
     }
+  };
+
+  const handleResendVerification = async () => {
+    if (!pendingEmail || resendCooldown > 0 || resending) return;
+    setResending(true);
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: pendingEmail,
+      options: { emailRedirectTo: window.location.origin + "/onboarding" },
+    });
+    setResending(false);
+    if (error) {
+      toast({ variant: "destructive", title: "Could not resend email", description: error.message });
+      return;
+    }
+    setResendCooldown(60);
+    toast({ title: "Verification email resent", description: `We sent a fresh link to ${pendingEmail}.` });
   };
 
   const handleGoogleSignup = async () => {
@@ -74,6 +113,44 @@ const Signup = () => {
         </Link>
 
         <Logo size="md" className="mb-2" />
+
+        {pendingEmail ? (
+          <div className="space-y-5 mt-4">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-primary/10 text-primary">
+              <Mail className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-serif font-semibold mb-1">Check your email</h1>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                We sent a verification link to <span className="font-medium text-foreground">{pendingEmail}</span>. Click the link in your inbox to finish setting up your account.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full h-11"
+              onClick={handleResendVerification}
+              disabled={resendCooldown > 0 || resending}
+            >
+              {resending
+                ? "Sending…"
+                : resendCooldown > 0
+                  ? `Resend verification email (${resendCooldown}s)`
+                  : "Resend verification email"}
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              Wrong email?{" "}
+              <button
+                type="button"
+                onClick={() => { setPendingEmail(null); setResendCooldown(0); }}
+                className="text-primary font-medium hover:underline"
+              >
+                Use a different address
+              </button>
+            </p>
+          </div>
+        ) : (
+          <>
         <h1 className="text-2xl font-serif font-semibold mb-1">Create your account</h1>
         <p className="text-muted-foreground text-sm mb-8">Start planning your family's real week of food</p>
 
@@ -94,12 +171,46 @@ const Signup = () => {
 
         <form onSubmit={handleSignup} className="space-y-4">
           <div>
+            <Label htmlFor="firstName">First name</Label>
+            <Input
+              id="firstName"
+              type="text"
+              autoComplete="given-name"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              placeholder="Your first name"
+              required
+              maxLength={100}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
             <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required className="mt-1.5" />
+            <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required className="mt-1.5" />
           </div>
           <div>
             <Label htmlFor="password">Password</Label>
-            <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required minLength={6} className="mt-1.5" />
+            <div className="relative mt-1.5">
+              <Input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+                minLength={6}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
           <Button type="submit" className="w-full h-11" disabled={loading}>
             {loading ? "Creating account..." : "Create account"}
@@ -116,6 +227,8 @@ const Signup = () => {
           Already have an account?{" "}
           <Link to="/login" className="text-primary font-medium hover:underline">Log in</Link>
         </p>
+          </>
+        )}
       </div>
     </div>
   );
