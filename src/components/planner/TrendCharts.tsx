@@ -2,6 +2,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, CartesianGrid, ReferenceLine, Legend, Area, AreaChart } from "recharts";
 import { Flame, Beef, ChefHat, Truck, DollarSign, TrendingUp, CheckCircle2 } from "lucide-react";
 import type { PlanDay, WeeklyPlan } from "@/components/planner/types";
+import { formatWeekRange } from "@/lib/weekDates";
+import { countPlanNights } from "@/lib/nightCounts";
 
 type HistoryWeek = WeeklyPlan & { days: PlanDay[]; checkinCount: number };
 
@@ -15,11 +17,12 @@ const TrendCharts = ({ weeks, weeklyBudget }: TrendChartsProps) => {
 
   // Reverse so oldest is first (left side of chart)
   const chartData = [...weeks].reverse().map((week) => {
-    const label = new Date(week.week_start + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const label = formatWeekRange(week.week_start);
     const totalCals = week.days.reduce((s, d) => s + (d.calories || 0), 0);
     const totalProtein = week.days.reduce((s, d) => s + (d.protein_g ? Number(d.protein_g) : 0), 0);
-    const cookNights = week.days.filter((d) => d.meal_mode === "cook").length;
-    const takeoutNights = week.days.filter((d) => d.meal_mode === "takeout" || d.meal_mode === "dine_out").length;
+    const counts = countPlanNights(week.days);
+    const cookNights = counts.cook;
+    const takeoutNights = counts.convenience;
     const takeoutSpend = week.days.reduce((s, d) => s + (d.takeout_budget ? Number(d.takeout_budget) : 0), 0);
     const realityScore = week.reality_score ?? null;
     const checkinRate = Math.round((week.checkinCount / Math.max(week.days.length, 1)) * 100);

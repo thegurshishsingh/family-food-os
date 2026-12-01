@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { normalizeMacros } from "../_shared/nutrition.ts";
+import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -265,6 +265,7 @@ serve(async (req) => {
     let suggestions: any[] = [];
 
     if (lovableApiKey) {
+      const householdServings = Math.max(1, (Number(household.num_adults) || 0) + (Number(household.num_children) || 0));
       const prompt = [
         `Suggest THREE alternative ${currentDay.meal_mode} meals for ${dayNames[currentDay.day_of_week]} for a family of ${household.num_adults} adults and ${household.num_children} children.`,
         `Current meal to replace: "${currentDay.meal_name}".`,
@@ -286,7 +287,7 @@ serve(async (req) => {
           ? `Cooking time tolerance: ${preferences.cooking_time_tolerance}. Match the replacement meal's prep time to this preference.`
           : "",
         `NUTRITION (PER SINGLE SERVING): SUM each ingredient's contribution — do not guess round numbers. Reference (cooked, per 100g): chicken breast 31g protein/165cal; chicken thigh 26g/209cal; ground beef 26g/250cal; salmon 22g/208cal; tofu 17g/144cal; canned chickpeas/beans drained 7g protein+7g fiber/120cal/20g carbs; cooked rice 2.7g/130cal/28g carbs; cooked pasta 6g/158cal/31g carbs; cheese 25g/400cal; olive oil 1 tbsp 14g fat/120cal. Conversions: 1 oz ≈ 28g (so 5 oz chicken ≈ 43g protein; 7.5 oz canned chickpeas ≈ 15g protein). Sanity check: any meal with ≥4 oz meat AND a legume/grain side must show 35g+ protein. Always include fiber_g.`,
-        `IMPORTANT — Ingredient quantities must be for ONE SINGLE SERVING. Use sensible units (e.g. "1" chicken breast, "0.5" lb, "1" cup, "2" tbsp). Keep units in the "unit" field, numeric amounts in "quantity".`,
+        `IMPORTANT — Ingredient quantities MUST be for the FULL HOUSEHOLD (${householdServings} servings total — ${household.num_adults} adults and ${household.num_children} children). Use sensible family-sized units (e.g. "1.5" lb chicken breast, "2" cups rice, "2" tbsp olive oil). Keep units in the "unit" field, numeric amounts in "quantity".`,
         `Provide detailed step-by-step cooking instructions with 6-10 steps.`,
         `IMPORTANT: Make the three suggestions varied — different cuisines or styles so the user has a real choice.`,
       ]
@@ -470,15 +471,20 @@ serve(async (req) => {
       ];
     }
 
-    // Normalize macros from per-serving ingredients before returning
+    // Ensure household-servings ingredients and normalize per-serving macros before returning
+    const hhServings = Math.max(1, (Number(household.num_adults) || 0) + (Number(household.num_children) || 0));
     suggestions = (suggestions || []).map((s: any) => {
+      const scaledIngs = Array.isArray(s.ingredients) && s.ingredients.length > 0
+        ? ensureHouseholdServingsIngredients(s.ingredients, hhServings)
+        : s.ingredients;
       const m = normalizeMacros(
         { calories: s.calories, protein_g: s.protein_g, carbs_g: s.carbs_g, fat_g: s.fat_g, fiber_g: s.fiber_g },
-        s.ingredients,
-        1,
+        scaledIngs,
+        hhServings,
       );
       return {
         ...s,
+        ingredients: scaledIngs,
         calories: m.calories || s.calories,
         protein_g: m.protein_g || s.protein_g,
         carbs_g: m.carbs_g || s.carbs_g,
@@ -855,7 +861,7 @@ async function buildCustomRecipe(
     `Infer the most likely classic recipe interpretation of this meal. If the description mentions specific ingredients, cuisine, or style, prioritize those signals.`,
     `NUTRITION (PER SINGLE SERVING): SUM each ingredient's macros — never guess. Reference (cooked, per 100g): chicken breast 31g protein/165cal; chicken thigh 26g/209cal; ground beef 26g/250cal; salmon 22g/208cal; tofu 17g/144cal; canned chickpeas/beans drained 7g protein+7g fiber/120cal/20g carbs; cooked rice 2.7g/130cal/28g carbs; cooked pasta 6g/158cal/31g carbs; cheese 25g/400cal; olive oil 1 tbsp 14g fat/120cal. Conversions: 1 oz ≈ 28g (so 5 oz chicken ≈ 43g protein; 7.5 oz canned chickpeas ≈ 15g protein + 14g fiber). Sanity check: any meal with ≥4 oz meat AND a legume/grain side MUST show 35g+ protein. Return a sensible cuisine_type, prep_time_minutes, and a clean ingredient list using common grocery names (e.g. "chicken breast", "yellow onion", "olive oil") — NOT vague terms.`,
     `Use distinct ingredients only — never list the same ingredient twice.`,
-    `Ingredient quantities are PER SINGLE SERVING. Numeric amount in "quantity", unit in "unit" (cup, tbsp, tsp, lb, oz, piece, clove, etc.).`,
+    `Ingredient quantities MUST be for the FULL HOUSEHOLD (${Math.max(1, (Number(hh?.num_adults) || 2) + (Number(hh?.num_children) || 0))} servings total). Numeric amount in "quantity", unit in "unit" (cup, tbsp, tsp, lb, oz, piece, clove, etc.).`,
     `Provide 6-10 step instructions.`,
   ]
     .filter(Boolean)
@@ -941,7 +947,8 @@ async function buildCustomRecipe(
       seen.set(key, { ...ing });
     }
   }
-  built.ingredients = Array.from(seen.values());
+  const customServings = Math.max(1, (Number(hh?.num_adults) || 2) + (Number(hh?.num_children) || 0));
+  built.ingredients = ensureHouseholdServingsIngredients(Array.from(seen.values()), customServings);
 
   const macros = normalizeMacros(
     {
@@ -952,7 +959,7 @@ async function buildCustomRecipe(
       fiber_g: built.fiber_g,
     },
     built.ingredients,
-    1,
+    customServings,
   );
 
   return {

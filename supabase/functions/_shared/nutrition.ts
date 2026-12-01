@@ -328,6 +328,88 @@ const parseQty = (q: unknown): number => {
   return 0;
 };
 
+function parseLeadingQuantity(qty: string | number | null | undefined): { num: number; rest: string } | null {
+  if (typeof qty === "number" && Number.isFinite(qty)) return { num: qty, rest: "" };
+  if (typeof qty !== "string") return null;
+  const trimmed = qty.trim();
+  if (!trimmed) return null;
+  const mixedMatch = trimmed.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)(.*)/);
+  if (mixedMatch) {
+    return { num: parseInt(mixedMatch[1], 10) + parseInt(mixedMatch[2], 10) / parseInt(mixedMatch[3], 10), rest: mixedMatch[4].trim() };
+  }
+  const fracMatch = trimmed.match(/^(\d+)\s*\/\s*(\d+)(.*)/);
+  if (fracMatch) {
+    return { num: parseInt(fracMatch[1], 10) / parseInt(fracMatch[2], 10), rest: fracMatch[3].trim() };
+  }
+  const decMatch = trimmed.match(/^(\d+(?:\.\d+)?)(.*)/);
+  if (decMatch) {
+    return { num: parseFloat(decMatch[1]), rest: decMatch[2].trim() };
+  }
+  return null;
+}
+
+export function formatScaledQuantity(n: number): string {
+  const rounded = Math.round(n * 100) / 100;
+  if (Number.isInteger(rounded)) return String(rounded);
+  const oneDec = Math.round(rounded * 10) / 10;
+  if (Number.isInteger(oneDec)) return String(oneDec);
+  // Keep clean 0.25 / 0.5 / 0.75 decimals so downstream parsers & grocery builders read exact numbers
+  if (Math.abs(rounded * 4 - Math.round(rounded * 4)) < 0.02) {
+    return String(Math.round(rounded * 4) / 4);
+  }
+  return oneDec.toFixed(1);
+}
+
+export function scaleQuantityString(qty: string | number | null | undefined, multiplier: number): string {
+  if (qty == null) return "";
+  if (Math.abs(multiplier - 1) < 0.001) return String(qty);
+  const parsed = parseLeadingQuantity(qty);
+  if (!parsed) return String(qty);
+  const scaled = parsed.num * multiplier;
+  return `${formatScaledQuantity(scaled)}${parsed.rest ? " " + parsed.rest : ""}`;
+}
+
+/**
+ * Detect whether an ingredient list's quantities represent 1 serving or `householdServings`.
+ * If total calories divided by householdServings is implausibly low (<260 cal/serving)
+ * while the un-divided total looks like a realistic single dinner serving (300–950 cal),
+ * the list is at 1-serving scale.
+ */
+export function detectIngredientBaseServings(
+  ingredients: Ingredient[] | null | undefined,
+  householdServings: number,
+): number {
+  const target = Math.max(1, Math.round(householdServings || 1));
+  if (target <= 1 || !Array.isArray(ingredients) || ingredients.length === 0) return target;
+  const knownCount = ingredients.filter((i) => lookup((i?.name || "").toString())).length;
+  if (knownCount < 2) return target;
+  const total = computeMacrosFromIngredients(ingredients, 1);
+  if (total.calories <= 0) return target;
+  if (total.calories / target < 260 && total.calories >= 300 && total.calories <= 950) {
+    return 1;
+  }
+  return target;
+}
+
+/**
+ * Guarantee that a meal's ingredient quantities are scaled for the full household (`householdServings`).
+ * If the AI (or legacy data) produced 1-serving quantities, scale them proportionally up to `householdServings`.
+ */
+export function ensureHouseholdServingsIngredients<T extends Ingredient>(
+  ingredients: T[] | null | undefined,
+  householdServings: number,
+): T[] {
+  if (!Array.isArray(ingredients) || ingredients.length === 0) return [];
+  const target = Math.max(1, Math.round(householdServings || 1));
+  const base = detectIngredientBaseServings(ingredients, target);
+  if (base === target || base <= 0) return ingredients;
+  const multiplier = target / base;
+  return ingredients.map((ing) => ({
+    ...ing,
+    quantity: scaleQuantityString(ing.quantity, multiplier),
+  }));
+}
+
 export const computeMacrosFromIngredients = (
   ingredients: Ingredient[] | null | undefined,
   servings = 1,
@@ -351,9 +433,10 @@ export const computeMacrosFromIngredients = (
       if (fromName) grams = fromName;
     }
     if (grams <= 0) continue;
-    // Sanity clamp: no single ingredient in a per-serving recipe should exceed ~2 kg.
-    // This guards against AI hallucinations like "255850 g of mozzarella".
-    if (grams > 2000) grams = 2000;
+    // Sanity clamp: scale max per-ingredient weight with serving count.
+    // Guards against AI hallucinations like "255850 g of mozzarella" without clipping family-sized pots.
+    const maxGrams = 2000 * Math.max(1, servings);
+    if (grams > maxGrams) grams = maxGrams;
     const factor = grams / 100;
     total.calories += ref.cal * factor;
     total.protein_g += ref.p * factor;
@@ -385,7 +468,8 @@ export const normalizeMacros = (
   ingredients: Ingredient[] | null | undefined,
   recipeServings = 1,
 ): Macros => {
-  const computed = computeMacrosFromIngredients(ingredients, recipeServings);
+  const effectiveServings = detectIngredientBaseServings(ingredients, recipeServings);
+  const computed = computeMacrosFromIngredients(ingredients, effectiveServings);
   const aiSafe: Macros = {
     calories: Number(ai?.calories) || 0,
     protein_g: Number(ai?.protein_g) || 0,

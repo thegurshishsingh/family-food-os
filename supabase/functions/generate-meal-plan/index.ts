@@ -2,7 +2,9 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { computeRealityScore } from "../_shared/realityScore.ts";
 import { computeLearningInsights, renderInsightsForPrompt } from "../_shared/learningModel.ts";
-import { normalizeMacros } from "../_shared/nutrition.ts";
+import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
+import { computePlanWeekStart, resolveUserLocalDate } from "../_shared/weekDates.ts";
+import { buildGroceryListFromDays } from "../_shared/groceryBuilder.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -33,7 +35,7 @@ serve(async (req) => {
     } = await userClient.auth.getUser();
     if (authError || !user) throw new Error("Unauthorized");
 
-    const { household_id, setup } = await req.json();
+    const { household_id, setup, local_date, timezone } = await req.json();
     if (!household_id) throw new Error("household_id required");
 
     const { data: household } = await supabaseClient
@@ -55,10 +57,13 @@ serve(async (req) => {
       .eq("household_id", household_id)
       .single();
 
-    // Determine week_start based on partial vs full week or replan
+    // Determine week_start from the user's local date (never server UTC).
+    // A full-week plan generated on a Monday is for the current week.
     const isPartialWeek = setup?.partial_week?.startDay !== undefined;
     const isReplan = setup?.is_replan === true;
-    const monday = isPartialWeek || isReplan ? getCurrentMonday() : getNextMonday();
+    const userLocalDate = resolveUserLocalDate(local_date, timezone);
+    const monday = computePlanWeekStart(userLocalDate, { isPartialWeek, isReplan });
+    const householdServings = Math.max(1, (Number(household.num_adults) || 0) + (Number(household.num_children) || 0));
 
     const { data: context } = await supabaseClient
       .from("weekly_contexts")
@@ -222,9 +227,9 @@ CORE PRINCIPLES:
    Balance effort across the week:
    - Monday: Easy re-entry meal (simple, comforting)
    - Mid-week: Mix of moderate and easy meals
-   - Friday: Fun/celebratory or takeout
+   - Friday: Fun/celebratory meal (only use takeout if the user requested takeout nights)
    - Weekend: One more involved "project meal" is OK, one easy night
-   Include leftovers and takeout strategically — they are tools, not failures.
+   Only use leftovers, takeout, or dine-out on days the user explicitly chose (when a weekly setup is provided).
 
 7. FLAVOR VARIETY
    Mix cuisines across the week (Mediterranean, Mexican, Asian, American, Indian, etc.). Never cluster the same cuisine on consecutive days. Vary cooking methods (roast, sauté, grill, simmer, bake, stir-fry).
@@ -417,8 +422,31 @@ Return ONLY valid JSON, no markdown.`;
       };
     }
 
+    // Normalize every day's ingredients to household servings and compute per-serving macros
+    // BEFORE scoring and saving, so recipe view, nutrition, Reality Score, and groceries share one source of truth.
+    const normalizedDays = (planData.days || []).map((d: any) => {
+      const isCookable = d.meal_mode === "cook" || d.meal_mode === "emergency";
+      const scaledIngredients = isCookable && Array.isArray(d.ingredients) && d.ingredients.length > 0
+        ? ensureHouseholdServingsIngredients(d.ingredients, householdServings)
+        : (d.ingredients || null);
+      const macros = normalizeMacros(
+        { calories: d.calories, protein_g: d.protein_g, carbs_g: d.carbs_g, fat_g: d.fat_g, fiber_g: d.fiber_g },
+        scaledIngredients,
+        isCookable ? householdServings : 1,
+      );
+      return {
+        ...d,
+        ingredients: scaledIngredients,
+        calories: macros.calories || d.calories,
+        protein_g: macros.protein_g || d.protein_g,
+        carbs_g: macros.carbs_g || d.carbs_g,
+        fat_g: macros.fat_g || d.fat_g,
+        fiber_g: macros.fiber_g || d.fiber_g || null,
+      };
+    });
+
     const computed = computeRealityScore({
-      days: planData.days,
+      days: normalizedDays,
       household: {
         num_adults: household.num_adults,
         num_children: household.num_children,
@@ -437,9 +465,8 @@ Return ONLY valid JSON, no markdown.`;
       computed.internal_breakdown,
     );
 
-    // Use AI's narrative message if it's substantive, otherwise our generated one
-    const finalMessage =
-      planData.reality_message && planData.reality_message.length > 30 ? planData.reality_message : computed.message;
+    // Always use our deterministic factual message built from the actual plan — never AI self-report.
+    const finalMessage = computed.message;
 
     // Save plan to database
     await supabaseClient.from("weekly_plans").delete().eq("household_id", household_id).eq("week_start", monday);
@@ -457,13 +484,7 @@ Return ONLY valid JSON, no markdown.`;
       .single();
     if (planError) throw planError;
 
-    const dayInserts = planData.days.map((d: any) => {
-      const macros = normalizeMacros(
-        { calories: d.calories, protein_g: d.protein_g, carbs_g: d.carbs_g, fat_g: d.fat_g, fiber_g: d.fiber_g },
-        d.ingredients,
-        1, // AI was instructed to give per-serving ingredients
-      );
-      return {
+    const dayInserts = normalizedDays.map((d: any) => ({
         plan_id: newPlan.id,
         day_of_week: d.day_of_week,
         meal_mode: d.meal_mode,
@@ -471,27 +492,37 @@ Return ONLY valid JSON, no markdown.`;
         meal_description: d.meal_description,
         cuisine_type: d.cuisine_type || null,
         prep_time_minutes: d.prep_time_minutes || null,
-        calories: macros.calories || d.calories,
-        protein_g: macros.protein_g || d.protein_g,
-        carbs_g: macros.carbs_g || d.carbs_g,
-        fat_g: macros.fat_g || d.fat_g,
-        fiber_g: macros.fiber_g || d.fiber_g || null,
+        calories: d.calories,
+        protein_g: d.protein_g,
+        carbs_g: d.carbs_g,
+        fat_g: d.fat_g,
+        fiber_g: d.fiber_g || null,
         notes: d.notes || null,
         takeout_budget: d.takeout_budget || null,
         ingredients: d.ingredients || null,
         instructions: d.instructions || null,
-      };
-    });
+    }));
     await supabaseClient.from("plan_days").insert(dayInserts);
 
-    if (planData.grocery_items?.length) {
-      const groceryInserts = planData.grocery_items.map((g: any) => ({
+    // Build grocery list directly from the same household-servings ingredients on plan_days
+    const derivedGroceries = buildGroceryListFromDays(dayInserts);
+    const groceriesToInsert = derivedGroceries.length > 0 ? derivedGroceries : (planData.grocery_items || []);
+    if (groceriesToInsert.length) {
+      const groceryInserts = groceriesToInsert.map((g: any) => ({
         plan_id: newPlan.id,
         category: g.category,
         item_name: g.item_name,
         quantity: g.quantity,
       }));
       await supabaseClient.from("grocery_items").insert(groceryInserts);
+    }
+
+    // Sync household_preferences.preferred_takeout_frequency to the wizard's latest choice
+    if (setup && Array.isArray(setup.takeout_days)) {
+      await supabaseClient
+        .from("household_preferences")
+        .update({ preferred_takeout_frequency: setup.takeout_days.length })
+        .eq("household_id", household_id);
     }
 
     // Fire weekly-plan-ready push notification (best effort, non-blocking)
@@ -527,22 +558,6 @@ Return ONLY valid JSON, no markdown.`;
     await releaseAI?.();
   }
 });
-
-function getCurrentMonday() {
-  const d = new Date();
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diff);
-  return d.toISOString().split("T")[0];
-}
-
-function getNextMonday() {
-  const d = new Date();
-  const day = d.getDay();
-  const diff = day === 0 ? 1 : day === 1 ? 0 : 8 - day;
-  d.setDate(d.getDate() + diff);
-  return d.toISOString().split("T")[0];
-}
 
 function buildPrompt(
   household: any,
@@ -622,15 +637,27 @@ function buildPrompt(
       parts.push(
         `\n🛍️ TAKEOUT NIGHTS (user-selected, MANDATORY): ${setup.takeout_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "takeout". For takeout days, suggest a specific cuisine or restaurant type (e.g., "Thai Takeout", "Pizza Delivery") — not just "Takeout".`,
       );
+    } else {
+      parts.push(
+        `\n🚫 NO TAKEOUT NIGHTS (user-selected, MANDATORY): The user chose 0 takeout nights. Do NOT assign meal_mode "takeout" to ANY day (including Friday).`,
+      );
     }
     if (setup.dine_out_days?.length) {
       parts.push(
         `\n🍽️ DINE OUT NIGHTS (user-selected, MANDATORY): ${setup.dine_out_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "dine_out". Suggest a specific restaurant type or cuisine experience (e.g., "Italian Bistro Night", "Family Sushi Dinner"). Include an estimated calorie count and budget. Do NOT include ingredients or cooking instructions for dine-out nights.`,
       );
+    } else {
+      parts.push(
+        `\n🚫 NO DINE-OUT NIGHTS (user-selected, MANDATORY): The user chose 0 dine-out nights. Do NOT assign meal_mode "dine_out" to ANY day.`,
+      );
     }
     if (setup.leftover_days?.length) {
       parts.push(
         `♻️ LEFTOVER NIGHTS (user-selected, MANDATORY): ${setup.leftover_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "leftovers". Name the leftover meal based on what was cooked the day before (e.g., "Leftover Chicken Fajita Bowls").`,
+      );
+    } else {
+      parts.push(
+        `🚫 NO LEFTOVER NIGHTS (user-selected, MANDATORY): The user chose 0 leftover nights. Do NOT assign meal_mode "leftovers" to ANY day.`,
       );
     }
 
@@ -736,7 +763,8 @@ function buildPrompt(
         toleranceMap[prefs.cooking_time_tolerance] || `Cooking time tolerance: ${prefs.cooking_time_tolerance}.`,
       );
     }
-    if (prefs.preferred_takeout_frequency && !setup?.takeout_days?.length) {
+    // Only fall back to preferences takeout frequency when NO wizard setup object was sent at all.
+    if (!setup && prefs.preferred_takeout_frequency) {
       parts.push(`Default takeout frequency: ${prefs.preferred_takeout_frequency} night(s) per week.`);
     }
     if (prefs.health_goal && prefs.health_goal !== "Balanced family eating") {
@@ -934,8 +962,8 @@ VARIETY RULES:
   - Balance rich/indulgent meals with lighter ones
   - Monday should be the easiest meal of the week
 
-INGREDIENTS: Per single serving. Practical quantities:
-  ✅ "1" chicken breast, "0.5" lb ground turkey, "2" tbsp olive oil, "1" cup rice
+INGREDIENTS: Quantities MUST be for the FULL HOUSEHOLD (${Math.max(1, (Number(household.num_adults) || 0) + (Number(household.num_children) || 0))} servings total — ${household.num_adults} adults and ${household.num_children} children). Practical family-sized quantities:
+  ✅ For 3 servings: "12" oz ground beef (or "0.75" lb), "7.5" oz spaghetti pasta, "1.5" cups marinara, "2" tbsp olive oil
   Include ALL ingredients — don't skip seasonings, oils, or garnishes
   Group: proteins first, then produce, then pantry/seasonings
 
@@ -982,13 +1010,9 @@ GROCERY LIST:
   - Categorize: produce, protein, dairy, pantry, frozen, snacks
   - Skip pantry staples families always have (salt, pepper, basic oil) unless in ingredients`);
 
-  // ── Leftover policy ──
+  // ── Leftover policy (only when no setup object was sent) ──
   if (!setup) {
     parts.push(`\nInclude at least 1 leftover night reusing a previous cooked meal.`);
-  } else if (!setup.leftover_days?.length) {
-    parts.push(
-      `\nThe user selected NO leftover nights. Do NOT include any days with meal_mode "leftovers". All non-takeout, non-dine-out days should be meal_mode "cook".`,
-    );
   }
 
   // ── Reality score ──
@@ -1014,10 +1038,11 @@ Include a reality_message that's warm and specific — e.g., "Monday and Wednesd
 function generateMockPlan(household: any, prefs: any, context: any, setup?: any, daysToGenerate?: number[]) {
   const isHard =
     context?.newborn_in_house || context?.chaotic_week || context?.sick_week || setup?.week_intensity === "busy";
-  const takeoutDays = new Set(setup?.takeout_days || []);
-  const dineOutDays = new Set(setup?.dine_out_days || []);
-  const leftoverDays = new Set(setup?.leftover_days || []);
-  const takeoutCount = takeoutDays.size || prefs?.preferred_takeout_frequency || 1;
+  const hasSetup = !!setup;
+  const takeoutDays = new Set<number>(setup?.takeout_days || []);
+  const dineOutDays = new Set<number>(setup?.dine_out_days || []);
+  const leftoverDays = new Set<number>(setup?.leftover_days || []);
+  const takeoutCount = hasSetup ? takeoutDays.size : (prefs?.preferred_takeout_frequency ?? 1);
   const activeDays = daysToGenerate || [0, 1, 2, 3, 4, 5, 6];
   const isPartial = activeDays.length < 7;
 
@@ -1154,11 +1179,11 @@ function generateMockPlan(household: any, prefs: any, context: any, setup?: any,
       mode = "dine_out";
     } else if (leftoverDays.has(i)) {
       mode = "leftovers";
-    } else if (!takeoutDays.size && !setup?.takeout_days && !isPartial && i === 4 && takeoutCount >= 1) {
+    } else if (!hasSetup && !isPartial && i === 4 && takeoutCount >= 1) {
       mode = "takeout";
-    } else if (!leftoverDays.size && !setup && !isPartial && i === 2) {
+    } else if (!hasSetup && !isPartial && i === 2) {
       mode = "leftovers";
-    } else if (isHard && cookIdx === 1 && !takeoutDays.has(i) && !dineOutDays.has(i) && !leftoverDays.has(i)) {
+    } else if (!hasSetup && isHard && cookIdx === 1) {
       mode = "emergency";
     }
 

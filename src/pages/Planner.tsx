@@ -32,6 +32,8 @@ import PlanTypeChooser from "@/components/planner/PlanTypeChooser";
 import RetroCheckInDialog from "@/components/planner/RetroCheckInDialog";
 import { DAYS, type PlanDay, type WeeklyPlan, type FeedbackType, type MealMode } from "@/components/planner/types";
 import { resolvePerServingMacros } from "@/lib/nutrition";
+import { formatStartDay, formatWeekRange, getLocalDateString, isPlanCurrentWeek, isPlanFutureWeek } from "@/lib/weekDates";
+import { countSetupNights } from "@/lib/nightCounts";
 
 type PlanType = "full_week" | "partial_week" | null;
 
@@ -40,8 +42,8 @@ type PlanType = "full_week" | "partial_week" | null;
  * from its ingredient list (falling back to stored values when ingredients
  * can't be matched). This keeps every nutrition display per single serving.
  */
-const withPerServingNutrition = (day: PlanDay): PlanDay => {
-  const m = resolvePerServingMacros(day, day.ingredients as any);
+const withPerServingNutrition = (day: PlanDay, householdServings: number): PlanDay => {
+  const m = resolvePerServingMacros(day, day.ingredients as any, householdServings);
   return {
     ...day,
     calories: m.calories || null,
@@ -54,7 +56,8 @@ const withPerServingNutrition = (day: PlanDay): PlanDay => {
 
 const Planner = () => {
   const { user } = useAuth();
-  const { household, preferences, loading: hhLoading } = useHousehold();
+  const { household, preferences, loading: hhLoading, refresh: refreshHousehold } = useHousehold();
+  const householdSize = household ? Math.max(1, (household.num_adults || 0) + (household.num_children || 0)) : 4;
   const [plan, setPlan] = useState<WeeklyPlan | null>(null);
   const [days, setDays] = useState<PlanDay[]>([]);
   const [loading, setLoading] = useState(true);
@@ -216,7 +219,7 @@ const Planner = () => {
         .eq("plan_id", p.id)
         .order("day_of_week");
       if (planDays) {
-        setDays((planDays as unknown as PlanDay[]).map(withPerServingNutrition));
+        setDays((planDays as unknown as PlanDay[]).map((d) => withPerServingNutrition(d, householdSize)));
         const dayIds = planDays.map((d: any) => d.id);
 
         const [fbResult, ciResult] = await Promise.all([
@@ -331,7 +334,11 @@ const Planner = () => {
     if (!household) return;
     setGenerating(true);
     try {
-      const body: any = { household_id: household.id };
+      const body: any = {
+        household_id: household.id,
+        local_date: getLocalDateString(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      };
       if (setupData) {
         body.setup = {
           takeout_days: setupData.takeoutDays,
@@ -355,17 +362,22 @@ const Planner = () => {
       if (setupData?.partialWeek) {
         setGenerationMessage(`Your ${setupData.partialWeek.dayCount}-day plan is ready. Quick meals to get you through the week.`);
       } else if (setupData) {
-        const totalDays = setupData.partialWeek?.dayCount || 7;
-        const cookNights = totalDays - setupData.takeoutDays.length - setupData.leftoverDays.length;
-        const parts = [`${cookNights} cook night${cookNights !== 1 ? "s" : ""}`];
-        if (setupData.leftoverDays.length > 0) parts.push(`${setupData.leftoverDays.length} leftover night${setupData.leftoverDays.length > 1 ? "s" : ""}`);
-        if (setupData.takeoutDays.length > 0) parts.push(`${setupData.takeoutDays.length} takeout night${setupData.takeoutDays.length > 1 ? "s" : ""}`);
+        const counts = countSetupNights({
+          totalDays: setupData.partialWeek?.dayCount || 7,
+          takeoutDays: setupData.takeoutDays,
+          dineOutDays: setupData.dineOutDays,
+          leftoverDays: setupData.leftoverDays,
+        });
+        const parts = [`${counts.cook} cook night${counts.cook !== 1 ? "s" : ""}`];
+        if (counts.leftovers > 0) parts.push(`${counts.leftovers} leftover night${counts.leftovers !== 1 ? "s" : ""}`);
+        if (counts.takeout > 0) parts.push(`${counts.takeout} takeout night${counts.takeout !== 1 ? "s" : ""}`);
+        if (counts.dineOut > 0) parts.push(`${counts.dineOut} dine-out night${counts.dineOut !== 1 ? "s" : ""}`);
         setGenerationMessage(`Your week is ready. ${parts.join(", ")} planned.`);
       } else {
         setGenerationMessage("Your weekly plan is ready.");
       }
 
-      await loadPlan();
+      await Promise.all([loadPlan(), refreshHousehold()]);
       toast({ title: "Plan generated!", description: setupData?.partialWeek ? "Your quick plan is ready." : "Your personalized meal plan is ready." });
     } catch (err: any) {
       toast({ variant: "destructive", title: "Generation failed", description: err.message });
@@ -420,7 +432,7 @@ const Planner = () => {
         setDays((prev) =>
           prev.map((d) =>
             d.id === swapDayContext.id
-              ? withPerServingNutrition({ ...d, meal_name: data.meal.meal_name, meal_description: data.meal.meal_description, cuisine_type: data.meal.cuisine_type || null, prep_time_minutes: data.meal.prep_time_minutes || null, calories: data.meal.calories, protein_g: data.meal.protein_g, carbs_g: data.meal.carbs_g, fat_g: data.meal.fat_g, fiber_g: data.meal.fiber_g || null, ingredients: data.meal.ingredients || null, instructions: data.meal.instructions || null })
+              ? withPerServingNutrition({ ...d, meal_name: data.meal.meal_name, meal_description: data.meal.meal_description, cuisine_type: data.meal.cuisine_type || null, prep_time_minutes: data.meal.prep_time_minutes || null, calories: data.meal.calories, protein_g: data.meal.protein_g, carbs_g: data.meal.carbs_g, fat_g: data.meal.fat_g, fiber_g: data.meal.fiber_g || null, ingredients: data.meal.ingredients || null, instructions: data.meal.instructions || null }, householdSize)
               : d
           )
         );
@@ -556,6 +568,9 @@ const Planner = () => {
     );
   }
 
+  const planIsCurrentWeek = plan ? isPlanCurrentWeek(plan.week_start) : false;
+  const planIsFutureWeek = plan ? isPlanFutureWeek(plan.week_start) : false;
+
   return (
     <AppLayout>
       <div className="max-w-5xl mx-auto overflow-x-hidden w-full">
@@ -564,7 +579,7 @@ const Planner = () => {
           eyebrow="Never wonder what's for dinner"
           icon={CalendarDays}
           title={household?.name ? `${household.name}'s Week` : "Your Week"}
-          subtitle={plan ? `Week of ${new Date(plan.week_start + "T00:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" })}` : "No plan yet"}
+          subtitle={plan ? formatWeekRange(plan.week_start) : "No plan yet"}
           action={
             plan ? (
               <Button onClick={() => setShowReplanConfirm(true)} disabled={generating} variant="outline" className="gap-2 rounded-xl">
@@ -585,7 +600,7 @@ const Planner = () => {
               setDays((prev) =>
                 prev.map((d) =>
                   d.id === dayId
-                    ? withPerServingNutrition({ ...d, meal_name: meal.meal_name, meal_description: meal.meal_description ?? null, cuisine_type: meal.cuisine_type || null, prep_time_minutes: meal.prep_time_minutes || null, calories: meal.calories ?? null, protein_g: meal.protein_g ?? null, carbs_g: meal.carbs_g ?? null, fat_g: meal.fat_g ?? null, fiber_g: meal.fiber_g ?? null, ingredients: meal.ingredients || null, instructions: meal.instructions || null })
+                    ? withPerServingNutrition({ ...d, meal_name: meal.meal_name, meal_description: meal.meal_description ?? null, cuisine_type: meal.cuisine_type || null, prep_time_minutes: meal.prep_time_minutes || null, calories: meal.calories ?? null, protein_g: meal.protein_g ?? null, carbs_g: meal.carbs_g ?? null, fat_g: meal.fat_g ?? null, fiber_g: meal.fiber_g ?? null, ingredients: meal.ingredients || null, instructions: meal.instructions || null }, householdSize)
                     : d
                 )
               );
@@ -643,12 +658,34 @@ const Planner = () => {
               savedMeals={savedMealsList}
               planningDays={showReplanSetup ? undefined : planningDays}
               planLabel={showReplanSetup ? undefined : planLabel}
+              defaultTakeoutCount={preferences?.preferred_takeout_frequency ?? 0}
             />
           </div>
         ) : null}
 
+        {/* Future-week banner when the loaded plan starts next week */}
+        {plan && planIsFutureWeek && (
+          <div className="mb-4">
+            <Card className="border-primary/20 bg-primary/[0.03]">
+              <CardContent className="py-4 px-5 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                  <CalendarDays className="w-4 h-4 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    Your plan starts {formatStartDay(plan.week_start)}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Tonight's dinner and evening check-ins will appear here once your week ({formatWeekRange(plan.week_start)}) begins.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
         {/* 0. Tonight's easiest win — fastest path to a logged dinner */}
-        {plan && household && (
+        {plan && household && planIsCurrentWeek && (
           <div className="mb-4">
             <TonightsEasiestWin
               householdId={household.id}
@@ -668,7 +705,7 @@ const Planner = () => {
         )}
 
         {/* 1. Tonight's Dinner card */}
-        {plan && household && (
+        {plan && household && planIsCurrentWeek && (
           <div className="mb-4" id="tonight-checkin">
             <DailyDinnerCard
               householdName={household.name}
@@ -697,7 +734,7 @@ const Planner = () => {
         {/* 2. Weekly Dinner Progress */}
         {plan && days.length > 0 && (
           <div className="mb-4">
-            <WeeklyDinnerProgress days={days} checkedInDays={checkedInDays} onRetroCheckin={(day) => {
+            <WeeklyDinnerProgress days={days} checkedInDays={checkedInDays} isCurrentWeek={planIsCurrentWeek} onRetroCheckin={(day) => {
               setRetroCheckinDay(day);
             }} />
           </div>
@@ -740,6 +777,7 @@ const Planner = () => {
           <div className="space-y-3">
             <SwipeCoachMark show={days.length > 0} />
             {[...days].sort((a, b) => {
+              if (!planIsCurrentWeek) return a.day_of_week - b.day_of_week;
               const ra = (a.day_of_week - todayDow + 7) % 7;
               const rb = (b.day_of_week - todayDow + 7) % 7;
               return ra - rb;
@@ -752,9 +790,9 @@ const Planner = () => {
                 isSwapping={swappingDay === day.id}
                 isDragged={draggedDayId === day.id}
                 isDragOver={dragOverDayId === day.id}
-                isToday={day.day_of_week === todayDow}
+                isToday={planIsCurrentWeek && day.day_of_week === todayDow}
                 householdId={household?.id}
-                householdSize={household ? household.num_adults + household.num_children : undefined}
+                householdSize={householdSize}
                 checkedIn={checkedInDays.has(day.id)}
                 isSavedMeal={!!day.meal_name && savedMealNames.has(day.meal_name.toLowerCase())}
                 isFirst={i === 0}
@@ -775,11 +813,19 @@ const Planner = () => {
         )}
 
         {/* 4. Reality Score & Insights */}
-        {plan && <RealityScore plan={plan} days={days} />}
+        {plan && (
+          <RealityScore
+            plan={plan}
+            days={days}
+            cookingTimeTolerance={preferences?.cooking_time_tolerance}
+            healthGoal={preferences?.health_goal}
+            numChildren={household?.num_children ?? 0}
+          />
+        )}
 
         {household && <WhatWeLearnedCard householdId={household.id} />}
 
-        <WeeklySummary days={days} />
+        <WeeklySummary days={days} healthGoal={preferences?.health_goal} />
 
         {household && <WeeklyInsights householdId={household.id} />}
 

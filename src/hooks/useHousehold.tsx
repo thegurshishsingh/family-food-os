@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -34,6 +34,34 @@ export const useHousehold = () => {
   const [preferences, setPreferences] = useState<HouseholdPreferences | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const load = useCallback(async () => {
+    if (!user) {
+      setHousehold(null);
+      setPreferences(null);
+      setLoading(false);
+      return;
+    }
+
+    const { data: hh } = await supabase
+      .from("households")
+      .select("*")
+      .eq("owner_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .single();
+
+    if (hh) {
+      setHousehold(hh as Household);
+      const { data: prefs } = await supabase
+        .from("household_preferences")
+        .select("*")
+        .eq("household_id", hh.id)
+        .maybeSingle();
+      if (prefs) setPreferences(prefs as HouseholdPreferences);
+    }
+    setLoading(false);
+  }, [user]);
+
   useEffect(() => {
     if (!user) {
       setHousehold(null);
@@ -43,29 +71,8 @@ export const useHousehold = () => {
     }
 
     setLoading(true);
+    load();
+  }, [user, load]);
 
-    const fetch = async () => {
-      const { data: hh } = await supabase
-        .from("households")
-        .select("*")
-        .eq("owner_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .single();
-
-      if (hh) {
-        setHousehold(hh as Household);
-        const { data: prefs } = await supabase
-          .from("household_preferences")
-          .select("*")
-          .eq("household_id", hh.id)
-          .maybeSingle();
-        if (prefs) setPreferences(prefs as HouseholdPreferences);
-      }
-      setLoading(false);
-    };
-    fetch();
-  }, [user]);
-
-  return { household, preferences, loading };
+  return { household, preferences, loading, refresh: load };
 };

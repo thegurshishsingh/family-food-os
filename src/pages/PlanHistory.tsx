@@ -23,6 +23,8 @@ import {
   Star,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { formatWeekRange } from "@/lib/weekDates";
+import { countPlanNights } from "@/lib/nightCounts";
 import { DAYS, MODE_CONFIG, type PlanDay, type WeeklyPlan } from "@/components/planner/types";
 import TrendCharts from "@/components/planner/TrendCharts";
 
@@ -177,13 +179,8 @@ const PlanHistory = () => {
                 {weeks.map((week) => {
                   const isExpanded = expandedWeek === week.id;
                   const totalCals = week.days.reduce((s, d) => s + (d.calories || 0), 0);
-                  const cookCount = week.days.filter((d) => d.meal_mode === "cook").length;
-                  const takeoutCount = week.days.filter((d) => d.meal_mode === "takeout" || d.meal_mode === "dine_out").length;
-                  const weekLabel = new Date(week.week_start + "T00:00:00").toLocaleDateString("en-US", {
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  });
+                  const counts = countPlanNights(week.days);
+                  const weekLabel = formatWeekRange(week.week_start, { includeYear: true });
 
                   return (
                     <Card key={week.id} className="overflow-hidden glass-card border-border/40 rounded-2xl">
@@ -193,7 +190,7 @@ const PlanHistory = () => {
                       >
                         <div className="flex items-center gap-4 flex-1 min-w-0">
                           <div>
-                            <p className="font-serif font-semibold text-foreground">Week of {weekLabel}</p>
+                            <p className="font-serif font-semibold text-foreground">{weekLabel}</p>
                             <div className="flex items-center gap-3 mt-1.5 flex-wrap">
                               {week.reality_score !== null && (
                                 <Badge
@@ -212,10 +209,10 @@ const PlanHistory = () => {
                                 <Flame className="w-3 h-3" /> {formatCalories(totalCals) ?? "0 cal"}
                               </span>
                               <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                <ChefHat className="w-3 h-3" /> {cookCount} cook
+                                <ChefHat className="w-3 h-3" /> {counts.cook} cook
                               </span>
                               <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                <Truck className="w-3 h-3" /> {takeoutCount} out
+                                <Truck className="w-3 h-3" /> {counts.convenience} convenience
                               </span>
                               <span className="text-xs text-muted-foreground flex items-center gap-1">
                                 <CheckCircle2 className="w-3 h-3" /> {week.checkinCount}/7 logged

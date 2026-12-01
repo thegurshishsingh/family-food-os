@@ -313,6 +313,69 @@ const parseQty = (q: unknown): number => {
   return 0;
 };
 
+function parseLeadingQuantity(qty: string | number | null | undefined): { num: number; rest: string } | null {
+  if (typeof qty === "number" && Number.isFinite(qty)) return { num: qty, rest: "" };
+  if (typeof qty !== "string") return null;
+  const trimmed = qty.trim();
+  if (!trimmed) return null;
+  const mixedMatch = trimmed.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)(.*)/);
+  if (mixedMatch) {
+    return { num: parseInt(mixedMatch[1], 10) + parseInt(mixedMatch[2], 10) / parseInt(mixedMatch[3], 10), rest: mixedMatch[4].trim() };
+  }
+  const fracMatch = trimmed.match(/^(\d+)\s*\/\s*(\d+)(.*)/);
+  if (fracMatch) {
+    return { num: parseInt(fracMatch[1], 10) / parseInt(fracMatch[2], 10), rest: fracMatch[3].trim() };
+  }
+  const decMatch = trimmed.match(/^(\d+(?:\.\d+)?)(.*)/);
+  if (decMatch) {
+    return { num: parseFloat(decMatch[1]), rest: decMatch[2].trim() };
+  }
+  return null;
+}
+
+export function formatScaledDisplayNumber(n: number): string {
+  const fractions: Record<string, string> = {
+    "0.25": "¼", "0.33": "⅓", "0.50": "½", "0.67": "⅔", "0.75": "¾",
+  };
+  const rounded = Math.round(n * 100) / 100;
+  if (Number.isInteger(rounded)) return String(rounded);
+  const whole = Math.floor(rounded);
+  const frac = rounded - whole;
+  const fracKey = frac.toFixed(2);
+  if (fractions[fracKey]) {
+    return whole > 0 ? `${whole}${fractions[fracKey]}` : fractions[fracKey];
+  }
+  const oneDec = Math.round(rounded * 10) / 10;
+  return Number.isInteger(oneDec) ? String(oneDec) : oneDec.toFixed(1);
+}
+
+export function scaleIngredientQuantity(qty: string | number | null | undefined, multiplier: number): string {
+  if (qty == null) return "";
+  if (Math.abs(multiplier - 1) < 0.001) return String(qty);
+  const parsed = parseLeadingQuantity(qty);
+  if (!parsed) return String(qty);
+  const scaled = parsed.num * multiplier;
+  return `${formatScaledDisplayNumber(scaled)}${parsed.rest ? " " + parsed.rest : ""}`;
+}
+
+/**
+ * Detect whether an ingredient list's stored quantities represent 1 serving (legacy plans)
+ * or `householdServings` (current plans).
+ */
+export function detectIngredientBaseServings(
+  ingredients: Ingredient[] | null | undefined,
+  householdServings: number,
+): number {
+  const target = Math.max(1, Math.round(householdServings || 1));
+  if (target <= 1 || !Array.isArray(ingredients) || ingredients.length === 0) return target;
+  const total = computeMacrosFromIngredients(ingredients, 1);
+  if (total.matched < 2 || total.calories <= 0) return target;
+  if (total.calories / target < 260 && total.calories >= 300 && total.calories <= 950) {
+    return 1;
+  }
+  return target;
+}
+
 export type ComputeResult = Macros & {
   /** Number of ingredients we could match against the reference table. */
   matched: number;
@@ -348,7 +411,8 @@ export const computeMacrosFromIngredients = (
       if (fromName) grams = fromName;
     }
     if (grams <= 0) continue;
-    if (grams > 2000) grams = 2000;
+    const maxGrams = 2000 * Math.max(1, servings);
+    if (grams > maxGrams) grams = maxGrams;
     matched += 1;
     const factor = grams / 100;
     total.calories += ref.cal * factor;
@@ -426,8 +490,10 @@ export type StoredMacros = {
 export const resolvePerServingMacros = (
   stored: StoredMacros | null | undefined,
   ingredients: Ingredient[] | null | undefined,
+  householdServings = 1,
 ): Macros => {
-  const computed = computeMacrosFromIngredients(ingredients, 1);
+  const effectiveServings = detectIngredientBaseServings(ingredients, householdServings);
+  const computed = computeMacrosFromIngredients(ingredients, effectiveServings);
   const storedSafe: Macros = {
     calories: Number(stored?.calories) || 0,
     protein_g: Number(stored?.protein_g) || 0,

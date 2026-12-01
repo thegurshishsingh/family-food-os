@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { ArrowRight, ArrowLeft, ChefHat, Loader2, X, Plus, Sparkles, Leaf } from "lucide-react";
 import { DAYS } from "./types";
+import { countSetupNights } from "@/lib/nightCounts";
 
 export interface PlanSetupData {
   takeoutCount: number;
@@ -45,6 +46,8 @@ interface WeeklyPlanSetupProps {
   planningDays?: number[];
   /** Label to show instead of "this week's" */
   planLabel?: string;
+  /** Default takeout night count from household preferences */
+  defaultTakeoutCount?: number;
 }
 
 const WEEK_CONTEXT_OPTIONS = [
@@ -120,11 +123,17 @@ const getSeasonalData = () => {
 const ALL_STEPS = ["takeout", "dine_out", "leftovers", "saved", "specials", "context", "intensity", "confirm"] as const;
 type Step = typeof ALL_STEPS[number];
 
-const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [], planningDays, planLabel }: WeeklyPlanSetupProps) => {
+const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [], planningDays, planLabel, defaultTakeoutCount = 0 }: WeeklyPlanSetupProps) => {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("takeout");
 
-  const [takeoutCount, setTakeoutCount] = useState(0);
+  const availableDayIndices = planningDays || DAYS.map((_, i) => i);
+  const isPartialWeek = !!planningDays && planningDays.length < 7;
+  const totalPlanDays = availableDayIndices.length;
+  const maxTakeout = Math.min(3, Math.max(0, totalPlanDays - 1));
+
+  const initialTakeout = Math.max(0, Math.min(maxTakeout, Math.round(defaultTakeoutCount || 0)));
+  const [takeoutCount, setTakeoutCount] = useState(initialTakeout);
   const [takeoutDays, setTakeoutDays] = useState<number[]>([]);
   const [dineOutCount, setDineOutCount] = useState(0);
   const [dineOutDays, setDineOutDays] = useState<number[]>([]);
@@ -138,10 +147,13 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
   const [weekIntensity, setWeekIntensity] = useState<"relaxed" | "normal" | "busy">("normal");
   const [weekContextTags, setWeekContextTags] = useState<string[]>([]);
 
-  // Which days are available for planning
-  const availableDayIndices = planningDays || DAYS.map((_, i) => i);
-  const isPartialWeek = !!planningDays && planningDays.length < 7;
-  const totalPlanDays = availableDayIndices.length;
+  useEffect(() => {
+    if (!open) {
+      const clamped = Math.max(0, Math.min(maxTakeout, Math.round(defaultTakeoutCount || 0)));
+      setTakeoutCount(clamped);
+      setTakeoutDays((prev) => prev.slice(0, clamped));
+    }
+  }, [defaultTakeoutCount, maxTakeout, open]);
 
   // Skip "saved" step if no saved meals; skip "leftovers" for very short plans (<=2 days)
   const activeSteps: readonly Step[] = ALL_STEPS.filter(s => {
@@ -249,7 +261,13 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
     { value: "busy" as const, label: "Busy week", desc: "Survival mode — fast, low-decision dinners you'll actually finish." },
   ];
 
-  const cookNights = totalPlanDays - takeoutCount - dineOutCount - leftoverCount;
+  const setupNightCounts = countSetupNights({
+    totalDays: totalPlanDays,
+    takeoutDays,
+    dineOutDays,
+    leftoverDays,
+  });
+  const cookNights = setupNightCounts.cook;
 
   const frequencyLabel: Record<string, string> = {
     every_week: "Weekly",
@@ -259,7 +277,6 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
   };
 
   // Max counts depend on available days
-  const maxTakeout = Math.min(3, Math.max(0, totalPlanDays - 1));
   const maxDineOut = Math.min(2, Math.max(0, totalPlanDays - takeoutCount - 1));
   const maxLeftover = Math.min(2, Math.max(0, totalPlanDays - takeoutCount - dineOutCount - 1));
 

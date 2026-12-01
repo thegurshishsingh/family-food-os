@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import NotificationsCard from "@/components/NotificationsCard";
 import WeeklyPlanReadyAnalytics from "@/components/WeeklyPlanReadyAnalytics";
 import { updateWithSync } from "@/lib/offlineSync";
+import { parseBudgetInput } from "@/lib/budget";
 
 const CUISINES = ["Italian", "Mexican", "Chinese", "Japanese", "Indian", "Thai", "Mediterranean", "American", "Korean", "French", "Middle Eastern", "Vietnamese"];
 const DIETARY = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Keto", "Paleo", "Halal", "Kosher", "Low-sodium", "Nut-free"];
@@ -63,9 +64,9 @@ const HouseholdSettings = () => {
       setDietary(preferences.dietary_preferences || []);
       setAllergyList(preferences.allergies || []);
       setFoodsToAvoid(preferences.foods_to_avoid || []);
-      setBudget(preferences.weekly_grocery_budget?.toString() || "");
+      setBudget(preferences.weekly_grocery_budget != null ? String(preferences.weekly_grocery_budget) : "");
       setCookingTolerance(preferences.cooking_time_tolerance || "medium");
-      setTakeoutFreq(preferences.preferred_takeout_frequency || 1);
+      setTakeoutFreq(preferences.preferred_takeout_frequency ?? 1);
       setGroceryStore(preferences.grocery_store || "");
       setDeliveryPref(preferences.delivery_preference || "in-store");
       setHealthGoal(preferences.health_goal || "Balanced family eating");
@@ -142,7 +143,7 @@ const HouseholdSettings = () => {
           dietary_preferences: dietary,
           allergies,
           foods_to_avoid: foodsToAvoid,
-          weekly_grocery_budget: budget ? parseFloat(budget) : null,
+          weekly_grocery_budget: parseBudgetInput(budget),
           cooking_time_tolerance: cookingTolerance,
           preferred_takeout_frequency: takeoutFreq,
           grocery_store: groceryStore || null,
@@ -355,8 +356,16 @@ const HouseholdSettings = () => {
             <CardHeader><CardTitle className="text-lg font-serif">Logistics</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="max-w-sm">
-                <Label>Weekly grocery budget ($)</Label>
-                <Input type="number" value={budget} onChange={(e) => setBudget(e.target.value)} className="mt-1.5" />
+                <Label htmlFor="settings-budget">Weekly grocery budget ($)</Label>
+                <Input
+                  id="settings-budget"
+                  type="text"
+                  inputMode="decimal"
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  placeholder="e.g. 150"
+                  className="mt-1.5"
+                />
               </div>
               <div>
                 <Label className="text-sm font-medium">Cooking time tolerance</Label>

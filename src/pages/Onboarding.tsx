@@ -10,6 +10,7 @@ import Logo from "@/components/Logo";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
+import { parseBudgetInput } from "@/lib/budget";
 
 const CUISINES = ["Italian", "Mexican", "Chinese", "Japanese", "Indian", "Thai", "Mediterranean", "American", "Korean", "French", "Middle Eastern", "Vietnamese"];
 const DIETARY = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Keto", "Paleo", "Halal", "Kosher", "Low-sodium", "Nut-free"];
@@ -143,7 +144,7 @@ const Onboarding = () => {
           dietary_preferences: dietary,
           allergies,
           foods_to_avoid: foodsToAvoid,
-          weekly_grocery_budget: budget ? parseFloat(budget) : null,
+          weekly_grocery_budget: parseBudgetInput(budget),
           cooking_time_tolerance: cookingTolerance,
           preferred_takeout_frequency: takeoutFreq,
           grocery_store: groceryStore || null,
@@ -420,8 +421,16 @@ const Onboarding = () => {
               {step === 2 && (
                 <div className="space-y-6">
                   <div className="max-w-sm">
-                    <Label>Weekly grocery budget ($)</Label>
-                    <Input type="number" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="150" className="mt-1.5" />
+                    <Label htmlFor="onboarding-budget">Weekly grocery budget ($)</Label>
+                    <Input
+                      id="onboarding-budget"
+                      type="text"
+                      inputMode="decimal"
+                      value={budget}
+                      onChange={(e) => setBudget(e.target.value)}
+                      placeholder="e.g. 150"
+                      className="mt-1.5"
+                    />
                   </div>
                   <div>
                     <Label className="text-base font-medium">Cooking time tolerance</Label>

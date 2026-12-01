@@ -9,6 +9,7 @@ interface WeeklyDinnerProgressProps {
   days: PlanDay[];
   checkedInDays: Set<string>;
   onRetroCheckin?: (day: PlanDay) => void;
+  isCurrentWeek?: boolean;
 }
 
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -44,7 +45,7 @@ const CelebrationBurst = () => {
   );
 };
 
-const WeeklyDinnerProgress = ({ days, checkedInDays, onRetroCheckin }: WeeklyDinnerProgressProps) => {
+const WeeklyDinnerProgress = ({ days, checkedInDays, onRetroCheckin, isCurrentWeek = true }: WeeklyDinnerProgressProps) => {
   const jsDay = new Date().getDay();
   const todayDow = jsDay === 0 ? 6 : jsDay - 1;
   const prevCountRef = useRef<number | null>(null);
@@ -142,10 +143,10 @@ const WeeklyDinnerProgress = ({ days, checkedInDays, onRetroCheckin }: WeeklyDin
             {SHORT_DAYS.map((label, i) => {
               const day = days.find((d) => d.day_of_week === i);
               const isComplete = day ? checkedInDays.has(day.id) : false;
-              const isToday = i === todayDow;
+              const isToday = isCurrentWeek && i === todayDow;
               const justCompleted = justCompletedDay === i;
 
-              const isPast = i < todayDow;
+              const isPast = isCurrentWeek && i < todayDow;
               const canRetroCheckin = isPast && !isComplete && !!day && !!onRetroCheckin;
 
               return (

@@ -1,6 +1,8 @@
+import { countPlanNights } from "./nightCounts.ts";
+
 // Deterministic Reality Score calculator.
-// Runs AFTER the AI generates the plan, producing a transparent, signal-based 0-100 score.
-// We deliberately do NOT trust the AI's self-reported score — it gets recomputed here.
+// Runs AFTER the AI generates the plan, producing a transparent, signal-based 0-100 score
+// and a factual summary derived strictly from the actual plan and household preferences.
 
 export type ScoreInputs = {
   days: Array<{
@@ -11,6 +13,7 @@ export type ScoreInputs = {
     calories?: number | null;
     cuisine_type?: string | null;
     takeout_budget?: number | null;
+    ingredients?: Array<{ name?: string; quantity?: string | number | null; unit?: string | null }> | null;
   }>;
   household: {
     num_adults: number;
@@ -53,6 +56,42 @@ const TOLERANCE_MAX_PREP: Record<string, number> = {
   high: 60,
 };
 
+const MAIN_PROTEIN_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  { label: "ground beef", regex: /\bground\s+beef\b/i },
+  { label: "chicken", regex: /\bchicken\b/i },
+  { label: "ground turkey", regex: /\bground\s+turkey\b/i },
+  { label: "salmon", regex: /\bsalmon\b/i },
+  { label: "shrimp", regex: /\b(shrimp|prawns?)\b/i },
+  { label: "pork", regex: /\b(pork|sausage)\b/i },
+  { label: "tofu", regex: /\btofu\b/i },
+  { label: "white fish", regex: /\b(cod|tilapia|halibut|haddock)\b/i },
+];
+
+function findSharedMainProtein(
+  cookDays: ScoreInputs["days"],
+): { protein: string; count: number } | null {
+  const counts = new Map<string, number>();
+  for (const day of cookDays) {
+    const text = [
+      day.meal_name || "",
+      ...(Array.isArray(day.ingredients) ? day.ingredients.map((i) => i?.name || "") : []),
+    ].join(" ");
+    for (const { label, regex } of MAIN_PROTEIN_PATTERNS) {
+      if (regex.test(text)) {
+        counts.set(label, (counts.get(label) || 0) + 1);
+        break; // count primary protein once per meal
+      }
+    }
+  }
+  let best: { protein: string; count: number } | null = null;
+  for (const [protein, count] of counts.entries()) {
+    if (count >= 2 && (!best || count > best.count)) {
+      best = { protein, count };
+    }
+  }
+  return best;
+}
+
 export function computeRealityScore(inputs: ScoreInputs): ScoreResult {
   const { days, household, preferences, contextFlags = [], signals } = inputs;
   const breakdown: Record<string, number> = {};
@@ -64,11 +103,9 @@ export function computeRealityScore(inputs: ScoreInputs): ScoreResult {
   // Start from a neutral 75 and adjust.
   let score = 75;
 
+  const nightCounts = countPlanNights(days);
   const cookDays = days.filter(d => d.meal_mode === "cook");
-  const convenienceDays = days.filter(d =>
-    d.meal_mode === "leftovers" || d.meal_mode === "takeout" || d.meal_mode === "dine_out" || d.meal_mode === "emergency"
-  );
-  const cookRatio = cookDays.length / days.length;
+  const cookRatio = nightCounts.cook / Math.max(nightCounts.total, 1);
 
   // 1. Cook-to-convenience balance (target: 50-75% cook for most families)
   let cookAdj = 0;
@@ -163,31 +200,61 @@ export function computeRealityScore(inputs: ScoreInputs): ScoreResult {
   // Clamp
   score = Math.max(20, Math.min(100, Math.round(score)));
 
+  const sharedProtein = findSharedMainProtein(cookDays);
+
   return {
     score,
-    message: buildMessage(score, { cookRatio, avgPrep, tolerance, contextFlags, signals }),
+    message: buildMessage(score, {
+      nightCounts,
+      avgPrep,
+      tolerance,
+      healthGoal: preferences?.health_goal || null,
+      sharedProtein,
+      signals,
+    }),
     internal_breakdown: breakdown,
   };
 }
 
 function buildMessage(
   score: number,
-  ctx: { cookRatio: number; avgPrep: number; tolerance: string; contextFlags: string[]; signals?: ScoreInputs["signals"] }
+  ctx: {
+    nightCounts: ReturnType<typeof countPlanNights>;
+    avgPrep: number;
+    tolerance: string;
+    healthGoal: string | null;
+    sharedProtein: { protein: string; count: number } | null;
+    signals?: ScoreInputs["signals"];
+  },
 ): string {
-  const cookPct = Math.round(ctx.cookRatio * 100);
   const prep = Math.round(ctx.avgPrep);
+  const { cook, leftovers, convenience } = ctx.nightCounts;
+
+  const nightParts: string[] = [`${cook} cook night${cook === 1 ? "" : "s"}`];
+  if (leftovers > 0) nightParts.push(`${leftovers} leftover night${leftovers === 1 ? "" : "s"}`);
+  if (convenience > 0) nightParts.push(`${convenience} convenience night${convenience === 1 ? "" : "s"}`);
+  const nightsSummary = nightParts.join(", ");
+
+  const extraParts: string[] = [];
+  if (ctx.sharedProtein) {
+    extraParts.push(`reuses ${ctx.sharedProtein.protein} across ${ctx.sharedProtein.count} cook nights`);
+  }
+  if (ctx.healthGoal && ctx.healthGoal !== "Balanced family eating") {
+    extraParts.push(`aligned with your ${ctx.healthGoal.toLowerCase()} goal`);
+  }
+  const extraSentence = extraParts.length ? ` It ${extraParts.join(" and ")}.` : "";
 
   if (score >= 85) {
-    return `This week looks very doable — ${cookPct}% cook nights at ~${prep} min average. A realistic rhythm.`;
+    return `Very doable week — ${nightsSummary}, averaging ~${prep} min of prep on cook nights.${extraSentence}`;
   }
   if (score >= 70) {
-    return `Solid balance. ${cookPct}% cook nights at ~${prep} min — manageable with the convenience nights built in.`;
+    return `Solid balance — ${nightsSummary}, averaging ~${prep} min of prep on cook nights.${extraSentence}`;
   }
   if (score >= 55) {
     const hint = ctx.signals && ctx.signals.effortTooMuchRate > 0.4
       ? "Recent check-ins suggest cook nights have felt heavy — consider swapping one for leftovers or takeout."
       : "A few nights run long. If energy dips, swap one cook night for leftovers.";
-    return `Moderately ambitious. ${hint}`;
+    return `Moderately ambitious (${nightsSummary}, ~${prep} min avg prep). ${hint}`;
   }
-  return `This plan is ambitious for the week's constraints. We'd recommend trimming a cook night or shortening the longer recipes.`;
+  return `Ambitious week (${nightsSummary}, ~${prep} min avg prep). Consider trimming a cook night or swapping to quicker recipes.`;
 }

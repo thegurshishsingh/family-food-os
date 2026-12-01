@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Clock, Flame, Beef, Wheat, Droplets, Leaf, UtensilsCrossed, ShoppingBas
 import { useToast } from "@/hooks/use-toast";
 import { MODE_CONFIG, DAYS, type PlanDay } from "./types";
 import { roundNutrition } from "@/lib/nutritionFormat";
+import { detectIngredientBaseServings, scaleIngredientQuantity } from "@/lib/nutrition";
 
 interface MealDetailDialogProps {
   day: PlanDay | null;
@@ -16,62 +17,24 @@ interface MealDetailDialogProps {
   defaultServings?: number;
 }
 
-/** Try to parse a leading number from a quantity string like "2", "1.5", "1/2", "3/4 cup" */
-function parseLeadingNumber(qty: string): { num: number; rest: string } | null {
-  const trimmed = qty.trim();
-  // fraction like "1/2"
-  const fracMatch = trimmed.match(/^(\d+)\s*\/\s*(\d+)(.*)/);
-  if (fracMatch) {
-    const num = parseInt(fracMatch[1]) / parseInt(fracMatch[2]);
-    return { num, rest: fracMatch[3].trim() };
-  }
-  // mixed number like "1 1/2"
-  const mixedMatch = trimmed.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)(.*)/);
-  if (mixedMatch) {
-    const num = parseInt(mixedMatch[1]) + parseInt(mixedMatch[2]) / parseInt(mixedMatch[3]);
-    return { num, rest: mixedMatch[4].trim() };
-  }
-  // decimal or integer
-  const decMatch = trimmed.match(/^(\d+\.?\d*)(.*)/);
-  if (decMatch) {
-    return { num: parseFloat(decMatch[1]), rest: decMatch[2].trim() };
-  }
-  return null;
-}
-
-function formatNumber(n: number): string {
-  // Common fractions for readability
-  const fractions: Record<string, string> = {
-    "0.25": "¼", "0.33": "⅓", "0.5": "½", "0.67": "⅔", "0.75": "¾",
-  };
-  if (Number.isInteger(n)) return n.toString();
-  const whole = Math.floor(n);
-  const frac = n - whole;
-  const fracKey = frac.toFixed(2);
-  if (fractions[fracKey]) {
-    return whole > 0 ? `${whole}${fractions[fracKey]}` : fractions[fracKey];
-  }
-  // Round to 1 decimal
-  const rounded = Math.round(n * 10) / 10;
-  return Number.isInteger(rounded) ? rounded.toString() : rounded.toFixed(1);
-}
-
-function scaleQuantity(qty: string, multiplier: number): string {
-  const parsed = parseLeadingNumber(qty);
-  if (!parsed) return qty;
-  const scaled = parsed.num * multiplier;
-  return `${formatNumber(scaled)}${parsed.rest ? " " + parsed.rest : ""}`;
-}
-
 const MealDetailDialog = ({ day, open, onOpenChange, defaultServings = 4 }: MealDetailDialogProps) => {
   const { toast } = useToast();
   const [servings, setServings] = useState(defaultServings);
+
+  useEffect(() => {
+    setServings(defaultServings);
+  }, [day?.id, defaultServings]);
 
   if (!day || !day.meal_name) return null;
 
   const mode = MODE_CONFIG[day.meal_mode];
   const ModeIcon = mode.icon;
-  const multiplier = servings / defaultServings;
+  const ingredients = day.ingredients || [];
+  const instructions = day.instructions || [];
+  // Base serving count that the stored ingredients actually represent
+  // (householdServings for new plans, or 1 for legacy per-serving plans).
+  const baseServings = detectIngredientBaseServings(ingredients, defaultServings);
+  const ingredientMultiplier = servings / Math.max(baseServings, 1);
 
   // Brand-tinted macro palette: distinct but cohesive within the
   // Family Food OS brand (Deep Moss, Soft Amber, Muted Sage tokens).
@@ -83,24 +46,20 @@ const MealDetailDialog = ({ day, open, onOpenChange, defaultServings = 4 }: Meal
     { label: "Fiber", value: roundNutrition(day.fiber_g), unit: "g", icon: Leaf, accent: "text-primary" },
   ].filter((item) => item.value != null);
 
-  const ingredients = day.ingredients || [];
-  const instructions = day.instructions || [];
-
   const buildRecipeText = () => {
     const lines: string[] = [day.meal_name!, `Servings: ${servings}`, ""];
     if (day.meal_description) lines.push(day.meal_description, "");
     if (nutritionItems.length) {
       lines.push("Nutrition (per serving):");
       nutritionItems.forEach(n => {
-        const val = n.value != null ? Math.round(n.value * multiplier) : n.value;
-        lines.push(`  ${n.label}: ${val}${n.unit === "kcal" ? " cal" : n.unit}`);
+        lines.push(`  ${n.label}: ${n.value}${n.unit === "kcal" ? " cal" : n.unit}`);
       });
       lines.push("");
     }
     if (ingredients.length) {
       lines.push("Ingredients:");
       ingredients.forEach(ing => {
-        const qty = scaleQuantity(ing.quantity, multiplier);
+        const qty = scaleIngredientQuantity(ing.quantity, ingredientMultiplier);
         lines.push(`  • ${qty}${ing.unit ? " " + ing.unit : ""} ${ing.name}`);
       });
       lines.push("");
@@ -234,7 +193,7 @@ const MealDetailDialog = ({ day, open, onOpenChange, defaultServings = 4 }: Meal
                     {nutritionItems.map(({ label, value, unit, icon: Icon, accent }) => (
                       <div key={label} className="flex flex-col items-center rounded-xl bg-muted/50 px-2 py-3 text-center">
                         <Icon className={`w-4 h-4 ${accent} mb-1`} />
-                        <p className="text-base font-bold text-foreground leading-none">{value != null ? Math.round(value * multiplier) : value}</p>
+                        <p className="text-base font-bold text-foreground leading-none">{value}</p>
                         <p className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wider">{unit === "kcal" ? "cal" : label}</p>
                       </div>
                     ))}
@@ -258,7 +217,7 @@ const MealDetailDialog = ({ day, open, onOpenChange, defaultServings = 4 }: Meal
                       <li key={i} className="flex items-baseline gap-2 text-sm py-1 px-2 rounded-lg hover:bg-muted/50 transition-colors">
                         <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mt-1.5" />
                         <span className="text-foreground">
-                          <span className="font-medium">{scaleQuantity(ing.quantity, multiplier)}{ing.unit ? ` ${ing.unit}` : ""}</span>
+                          <span className="font-medium">{scaleIngredientQuantity(ing.quantity, ingredientMultiplier)}{ing.unit ? ` ${ing.unit}` : ""}</span>
                           {" "}
                           <span className="text-muted-foreground">{ing.name}</span>
                         </span>
