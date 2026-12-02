@@ -8,7 +8,9 @@ import LandingHeader from "@/components/landing/LandingHeader";
 import GuidesFooter from "@/components/guides/GuidesFooter";
 import StudySignupForm from "@/components/StudySignupForm";
 import { OG_IMAGE, SITE_URL } from "@/content/guides";
-import familyDinner from "@/assets/real-week-family-dinner.jpg";
+import coverPhoto from "@/assets/real-week-cover.webp.asset.json";
+
+const STUDY_OG_IMAGE = "https://www.familyfoodos.com/real-week-og.jpg";
 
 const STUDYING = [
   "Meals that changed.",
@@ -129,14 +131,16 @@ const TheRealWeekProject = () => {
           content="Track one real dinner week and get a personalized Dinner Pattern Report."
         />
         <meta property="og:url" content={canonical} />
-        <meta property="og:image" content={OG_IMAGE} />
+        <meta property="og:image" content={STUDY_OG_IMAGE} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="The Real Week Project | Family Food OS" />
         <meta
           name="twitter:description"
           content="Track one real dinner week and get a personalized Dinner Pattern Report."
         />
-        <meta name="twitter:image" content={OG_IMAGE} />
+        <meta name="twitter:image" content={STUDY_OG_IMAGE} />
         <script type="application/ld+json">{JSON.stringify(articleSchema)}</script>
         <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
       </Helmet>
@@ -147,11 +151,12 @@ const TheRealWeekProject = () => {
         {/* Hero */}
         <section className="px-4 pt-20 pb-12 sm:pt-24 sm:pb-16 md:pt-28 md:pb-20">
           <div className="container mx-auto max-w-6xl">
-            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-14">
+            <div className="grid grid-cols-1 items-center gap-x-10 gap-y-6 lg:grid-cols-2 lg:gap-x-14 lg:gap-y-0">
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5 }}
+                className="lg:col-start-1 lg:row-start-1"
               >
                 <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-foreground/80">
                   <span className="h-1.5 w-1.5 rounded-full bg-accent" /> A 7-Day Family Dinner Study
@@ -179,7 +184,10 @@ const TheRealWeekProject = () => {
                   <span className="text-center text-sm text-muted-foreground sm:text-left">Free · 7 days · 3 minutes a day</span>
                 </div>
 
-                <p className="mt-4 text-sm text-muted-foreground">
+              </motion.div>
+
+              <div className="order-3 lg:col-start-1 lg:row-start-2">
+                <p className="lg:mt-4 text-sm text-muted-foreground">
                   Private household info stays private.
                 </p>
 
@@ -205,41 +213,20 @@ const TheRealWeekProject = () => {
                     We're starting with 15 families so every household gets a real report.
                   </p>
                 </div>
-              </motion.div>
+              </div>
 
-              {/* Hero image with floating badges */}
-              <motion.div
-                initial={{ opacity: 0, scale: 0.97 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.5, delay: 0.1 }}
-                className="relative mt-8 sm:mt-0"
-              >
-                <div className="overflow-hidden rounded-[1.75rem] border border-border/60 shadow-xl">
-                  <img
-                    src={familyDinner}
-                    alt="A family sharing a pasta dinner together in a warm sage-green kitchen"
-                    width={1024}
-                    height={1216}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-
-                {/* Top-right pill */}
-                <div className="absolute -top-3 right-4 flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-medium text-foreground shadow-lg">
-                  <span className="h-1.5 w-1.5 rounded-full bg-accent" /> 3 min a day
-                </div>
-
-                {/* Bottom-left report card */}
-                <div className="absolute -bottom-4 left-4 flex items-center gap-3 rounded-2xl bg-card px-4 py-3 shadow-lg">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary">
-                    <Check className="h-4 w-4 text-primary" />
-                  </span>
-                  <div className="leading-tight">
-                    <p className={`${eyebrow} text-foreground/60`}>Your Write-up</p>
-                    <p className="text-sm font-semibold text-foreground">Your real week, mapped</p>
-                  </div>
-                </div>
-              </motion.div>
+              <div className="order-2 self-center lg:col-start-2 lg:row-start-1 lg:row-span-2">
+                <img
+                  src={coverPhoto.url}
+                  alt="A family laughing together over dinner at the kitchen table"
+                  width={1600}
+                  height={904}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                  className="aspect-[16/10] w-full rounded-[22px] object-cover lg:aspect-[4/3]"
+                />
+              </div>
             </div>
           </div>
         </section>
