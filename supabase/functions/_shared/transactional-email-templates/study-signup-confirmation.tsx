@@ -35,7 +35,7 @@ const StudySignupConfirmationEmail = ({ name }: StudySignupConfirmationProps) =>
             <Img src={LOGO_URL} alt="Family Food OS" width="48" height="48" style={logo} />
           </Section>
           <Heading style={h1}>
-            {firstName ? `Thank you, ${firstName}!` : 'Thank you for joining!'}
+            {firstName ? `Thank you, ${firstName}` : 'Thank you for joining'}
           </Heading>
           <Text style={text}>
             We got your signup for <strong>The Real Week Project</strong> and are really glad your

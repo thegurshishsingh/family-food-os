@@ -1,0 +1,2 @@
+ALTER TABLE public.study_signups DROP CONSTRAINT study_signups_user_id_fkey;
+COMMENT ON COLUMN public.study_signups.user_id IS 'Linked auth user UUID maintained by server triggers and service-role functions; intentionally no direct managed-auth foreign key.';
