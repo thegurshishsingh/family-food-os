@@ -72,6 +72,89 @@ export type Database = {
           },
         ]
       }
+      carried_meals: {
+        Row: {
+          calories: number | null
+          carbs_g: number | null
+          created_at: string
+          cuisine_type: string | null
+          fat_g: number | null
+          fiber_g: number | null
+          household_id: string
+          id: string
+          ingredients: Json | null
+          instructions: string[] | null
+          meal_description: string | null
+          meal_name: string
+          notes: string | null
+          prep_time_minutes: number | null
+          protein_g: number | null
+          source_plan_id: string | null
+          used_in_plan_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          calories?: number | null
+          carbs_g?: number | null
+          created_at?: string
+          cuisine_type?: string | null
+          fat_g?: number | null
+          fiber_g?: number | null
+          household_id: string
+          id?: string
+          ingredients?: Json | null
+          instructions?: string[] | null
+          meal_description?: string | null
+          meal_name: string
+          notes?: string | null
+          prep_time_minutes?: number | null
+          protein_g?: number | null
+          source_plan_id?: string | null
+          used_in_plan_id?: string | null
+        }
+        Update: {
+          calories?: number | null
+          carbs_g?: number | null
+          created_at?: string
+          cuisine_type?: string | null
+          fat_g?: number | null
+          fiber_g?: number | null
+          household_id?: string
+          id?: string
+          ingredients?: Json | null
+          instructions?: string[] | null
+          meal_description?: string | null
+          meal_name?: string
+          notes?: string | null
+          prep_time_minutes?: number | null
+          protein_g?: number | null
+          source_plan_id?: string | null
+          used_in_plan_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "carried_meals_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carried_meals_source_plan_id_fkey"
+            columns: ["source_plan_id"]
+            isOneToOne: false
+            referencedRelation: "weekly_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "carried_meals_used_in_plan_id_fkey"
+            columns: ["used_in_plan_id"]
+            isOneToOne: false
+            referencedRelation: "weekly_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       email_send_log: {
         Row: {
           created_at: string
@@ -169,6 +252,7 @@ export type Database = {
           household_id: string
           id: string
           outcome: string | null
+          plan_date: string | null
           plan_day_id: string
           tags: string[]
         }
@@ -179,6 +263,7 @@ export type Database = {
           household_id: string
           id?: string
           outcome?: string | null
+          plan_date?: string | null
           plan_day_id: string
           tags?: string[]
         }
@@ -188,6 +273,7 @@ export type Database = {
           household_id?: string
           id?: string
           outcome?: string | null
+          plan_date?: string | null
           plan_day_id?: string
           tags?: string[]
         }
@@ -362,6 +448,9 @@ export type Database = {
           num_adults: number
           num_children: number
           owner_id: string
+          streak_freezes_available: number
+          streak_freezes_used: number
+          streak_last_freeze_date: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -373,6 +462,9 @@ export type Database = {
           num_adults?: number
           num_children?: number
           owner_id: string
+          streak_freezes_available?: number
+          streak_freezes_used?: number
+          streak_last_freeze_date?: string | null
           updated_at?: string
         }
         Update: {
@@ -383,6 +475,9 @@ export type Database = {
           num_adults?: number
           num_children?: number
           owner_id?: string
+          streak_freezes_available?: number
+          streak_freezes_used?: number
+          streak_last_freeze_date?: string | null
           updated_at?: string
         }
         Relationships: []

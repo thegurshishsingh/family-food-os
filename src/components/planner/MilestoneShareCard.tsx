@@ -14,8 +14,8 @@ export interface MilestoneShareData {
   headline: string;
   /** Small supporting line. */
   subline: string;
-  /** Level title, shown as a footer chip. */
-  levelTitle: string;
+  /** Optional footer chip text. */
+  levelTitle?: string;
   householdName?: string;
 }
 
@@ -125,8 +125,8 @@ function renderCard(canvas: HTMLCanvasElement, data: MilestoneShareData, format:
     y += 38 * scale;
   }
 
-  // Level chip
-  const chipText = data.levelTitle;
+  // Footer chip
+  const chipText = data.levelTitle || "Family Food OS";
   ctx.font = `600 ${Math.round(24 * scale)}px 'DM Sans', system-ui, sans-serif`;
   const chipW = ctx.measureText(chipText).width + 60;
   const chipH = 64 * scale;

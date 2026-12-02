@@ -1,234 +1,289 @@
 // ============================================================
-// Gamification / momentum engine
+// Streak & check-in rhythm engine
 // ============================================================
-// Everything here is derived from existing `evening_checkins`
-// rows — no extra tables, no extra writes. Pure functions so the
-// same numbers can be reused by cards, recaps and celebrations.
+// Counts check-ins by the dinner's plan_date (falling back to
+// created_at for legacy rows). Every outcome counts equally.
+// Households hold up to 2 streak freezes: one is used
+// automatically on a missed night, and one is earned back for
+// every 7 logged nights (max 2). Last night can still be logged
+// until noon the next day without spending a freeze.
 // ============================================================
+
+import { addDaysToDateString } from "@/lib/weekDates";
+
+export const MAX_STREAK_FREEZES = 2;
+export const FREEZE_EARN_INTERVAL = 7;
+export const STREAK_MILESTONES = [3, 7, 14, 30] as const;
 
 export interface CheckInRecord {
   created_at: string;
+  plan_date?: string | null;
   outcome?: string | null;
 }
 
 export interface StreakResult {
-  /** Current consecutive-day streak (a single missed day is forgiven once). */
+  /** Current consecutive logged-nights count (protected by freezes). */
   current: number;
   /** Best streak ever recorded. */
   longest: number;
-  /** True when the streak is only alive because of the one-time grace day. */
-  usedGrace: boolean;
-  /** True when they haven't logged today yet but the streak is still alive. */
+  /** Remaining streak freezes (0..2). */
+  freezesAvailable: number;
+  /** Total freezes consumed across history. */
+  freezesUsedTotal: number;
+  /** True when at least one freeze kept the current streak alive. */
+  usedFreeze: boolean;
+  /** True when a freeze covered last night specifically. */
+  usedFreezeLastNight: boolean;
+  /** Most recent YYYY-MM-DD night covered by a freeze, if any. */
+  lastFreezeDate: string | null;
+  /** True when tonight is not logged yet and the streak is active. */
   atRisk: boolean;
-  /** True when a streak was recently broken and can be restarted today. */
+  /** True when a previous streak ended and a new one can start tonight. */
   broken: boolean;
-}
-
-export interface LevelInfo {
-  level: number;
-  title: string;
-  blurb: string;
-  /** Dinners logged needed to reach this level. */
-  floor: number;
-  /** Dinners logged needed for the next level (null at max). */
-  next: number | null;
-  nextTitle: string | null;
-  /** 0-1 progress towards the next level. */
-  progress: number;
-}
-
-export interface Milestone {
-  count: number;
-  title: string;
-  reward: string;
-  emoji: string;
+  /** True before local noon when yesterday can still be logged. */
+  canLogYesterday: boolean;
 }
 
 export interface MomentumStats {
   totalCheckIns: number;
   streak: StreakResult;
-  level: LevelInfo;
   weekLogged: number;
   weekTotal: number;
   perfectWeeks: number;
-  wins: number;
-  nextMilestone: Milestone | null;
-  milestonesUnlocked: Milestone[];
 }
-
-export const LEVELS: { level: number; title: string; blurb: string; floor: number }[] = [
-  { level: 1, title: "Getting Started", blurb: "Your first dinners on the record.", floor: 0 },
-  { level: 2, title: "Rhythm Finder", blurb: "A week of real data. Patterns incoming.", floor: 7 },
-  { level: 3, title: "Week Runner", blurb: "Three weeks in. Your plans fit your life now.", floor: 21 },
-  { level: 4, title: "Dinner Captain", blurb: "Fifty dinners. You run this kitchen.", floor: 50 },
-  { level: 5, title: "Kitchen Veteran", blurb: "A hundred dinners logged. Serious rhythm.", floor: 100 },
-  { level: 6, title: "Household Legend", blurb: "Two hundred dinners. Nothing surprises you.", floor: 200 },
-];
-
-export const MILESTONES: Milestone[] = [
-  { count: 3, title: "First 3 dinners", reward: "Your plan starts learning your household.", emoji: "🌱" },
-  { count: 7, title: "A full week logged", reward: "Weekly Dinner Pattern unlocked.", emoji: "📈" },
-  { count: 14, title: "Two weeks", reward: "Smarter swaps based on what actually worked.", emoji: "🔁" },
-  { count: 30, title: "30 dinners", reward: "Family Food Profile gets real depth.", emoji: "🧭" },
-  { count: 50, title: "50 dinners", reward: "Long-term trends unlocked.", emoji: "📊" },
-  { count: 100, title: "100 dinners", reward: "Legend status. You've built the habit.", emoji: "🏆" },
-];
-
-export const STREAK_MILESTONES = [3, 5, 7, 14, 21, 30, 50, 100];
 
 export function toDateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Resolve the dinner date key (YYYY-MM-DD) a check-in belongs to. */
+export function getCheckInDateKey(record: CheckInRecord): string {
+  if (record.plan_date && DATE_KEY_RE.test(record.plan_date.trim())) {
+    return record.plan_date.trim();
+  }
+  return toDateKey(new Date(record.created_at));
+}
+
+/** Last night's dinner can be logged until 12:00 local time the next day. */
+export function canLogLastNight(now: Date = new Date()): boolean {
+  return now.getHours() < 12;
+}
+
 function daysBetween(a: string, b: string): number {
-  const da = new Date(a + "T00:00:00").getTime();
-  const db = new Date(b + "T00:00:00").getTime();
+  const da = new Date(a + "T00:00:00Z").getTime();
+  const db = new Date(b + "T00:00:00Z").getTime();
   return Math.round((da - db) / 86_400_000);
 }
 
-/**
- * Current streak with a single forgiven miss ("life happens" day).
- * Once the grace day is spent, the next gap ends the streak.
- */
-export function computeStreak(records: CheckInRecord[], now = new Date()): StreakResult {
-  const keys = [...new Set(records.map((r) => toDateKey(new Date(r.created_at))))].sort((a, b) =>
-    a > b ? -1 : 1,
-  );
+export interface ComputeStreakOptions {
+  initialFreezes?: number;
+}
 
-  const longest = computeLongestStreak(keys);
+/**
+ * Compute streak and freeze state from check-in records.
+ * - Counts distinct dinner plan_dates (all outcomes equal).
+ * - Holds up to 2 freezes; auto-uses 1 per missed night; earns 1 back per 7 logged nights (max 2).
+ * - Before local noon, yesterday is still open to log and does not spend a freeze.
+ */
+export function computeStreak(
+  records: CheckInRecord[],
+  now: Date = new Date(),
+  opts: ComputeStreakOptions = {},
+): StreakResult {
+  const todayKey = toDateKey(now);
+  const yesterdayKey = addDaysToDateString(todayKey, -1);
+  const beforeNoon = canLogLastNight(now);
+  const startFreezes = Math.max(0, Math.min(MAX_STREAK_FREEZES, opts.initialFreezes ?? MAX_STREAK_FREEZES));
+
+  const keys = [...new Set(records.map(getCheckInDateKey))]
+    .filter((k) => k <= todayKey)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
   if (keys.length === 0) {
-    return { current: 0, longest: 0, usedGrace: false, atRisk: false, broken: false };
+    return {
+      current: 0,
+      longest: 0,
+      freezesAvailable: startFreezes,
+      freezesUsedTotal: 0,
+      usedFreeze: false,
+      usedFreezeLastNight: false,
+      lastFreezeDate: null,
+      atRisk: false,
+      broken: false,
+      canLogYesterday: beforeNoon,
+    };
   }
 
-  const todayKey = toDateKey(now);
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayKey = toDateKey(yesterday);
-  const twoDaysAgo = new Date(now);
-  twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
-  const twoDaysAgoKey = toDateKey(twoDaysAgo);
+  let freezes = startFreezes;
+  let freezesUsedTotal = 0;
+  let current = 1;
+  let longest = 1;
+  let loggedSinceEarn = 1;
+  let usedFreeze = false;
+  let lastFreezeDate: string | null = null;
 
-  const loggedToday = keys[0] === todayKey;
-  const alive = loggedToday || keys[0] === yesterdayKey || keys[0] === twoDaysAgoKey;
-
-  if (!alive) {
-    return { current: 0, longest, usedGrace: false, atRisk: false, broken: longest > 0 };
-  }
-
-  // A stale head (2 days ago) already burns the grace day.
-  let usedGrace = keys[0] === twoDaysAgoKey;
-  let count = 1;
   for (let i = 1; i < keys.length; i++) {
-    const gap = daysBetween(keys[i - 1], keys[i]);
-    if (gap === 1) {
-      count++;
-    } else if (gap === 2 && !usedGrace) {
-      usedGrace = true;
-      count++;
+    const prev = keys[i - 1];
+    const curr = keys[i];
+    const missed = daysBetween(curr, prev) - 1;
+
+    if (missed === 0) {
+      current += 1;
+    } else if (missed > 0 && missed <= freezes) {
+      freezes -= missed;
+      freezesUsedTotal += missed;
+      usedFreeze = true;
+      lastFreezeDate = addDaysToDateString(curr, -1);
+      current += 1;
     } else {
-      break;
+      current = 1;
+      usedFreeze = false;
     }
+
+    loggedSinceEarn += 1;
+    if (loggedSinceEarn >= FREEZE_EARN_INTERVAL) {
+      loggedSinceEarn -= FREEZE_EARN_INTERVAL;
+      freezes = Math.min(MAX_STREAK_FREEZES, freezes + 1);
+    }
+
+    if (current > longest) longest = current;
   }
 
-  return { current: count, longest: Math.max(longest, count), usedGrace, atRisk: !loggedToday, broken: false };
-}
+  const lastLogged = keys[keys.length - 1];
+  const loggedToday = lastLogged === todayKey;
+  const loggedYesterday = keys.includes(yesterdayKey);
+  const canLogYesterday = beforeNoon && !loggedYesterday;
 
-function computeLongestStreak(sortedDescKeys: string[]): number {
-  if (sortedDescKeys.length === 0) return 0;
-  let best = 1;
-  let run = 1;
-  for (let i = 1; i < sortedDescKeys.length; i++) {
-    if (daysBetween(sortedDescKeys[i - 1], sortedDescKeys[i]) === 1) {
-      run++;
-      best = Math.max(best, run);
-    } else {
-      run = 1;
-    }
+  if (loggedToday) {
+    return {
+      current,
+      longest,
+      freezesAvailable: freezes,
+      freezesUsedTotal,
+      usedFreeze,
+      usedFreezeLastNight: lastFreezeDate === yesterdayKey,
+      lastFreezeDate,
+      atRisk: false,
+      broken: false,
+      canLogYesterday,
+    };
   }
-  return best;
-}
 
-export function getLevel(totalCheckIns: number): LevelInfo {
-  let current = LEVELS[0];
-  for (const l of LEVELS) if (totalCheckIns >= l.floor) current = l;
-  const nextLevel = LEVELS.find((l) => l.floor > current.floor) ?? null;
-  const span = nextLevel ? nextLevel.floor - current.floor : 1;
-  const done = totalCheckIns - current.floor;
+  const daysSinceLast = daysBetween(todayKey, lastLogged);
+  if (daysSinceLast === 1) {
+    return {
+      current,
+      longest,
+      freezesAvailable: freezes,
+      freezesUsedTotal,
+      usedFreeze,
+      usedFreezeLastNight: false,
+      lastFreezeDate,
+      atRisk: true,
+      broken: false,
+      canLogYesterday: false,
+    };
+  }
+
+  // Before noon, yesterday is not missed yet (it can still be logged).
+  const missedTail = beforeNoon ? Math.max(0, daysSinceLast - 2) : daysSinceLast - 1;
+
+  if (missedTail === 0) {
+    return {
+      current,
+      longest,
+      freezesAvailable: freezes,
+      freezesUsedTotal,
+      usedFreeze,
+      usedFreezeLastNight: false,
+      lastFreezeDate,
+      atRisk: true,
+      broken: false,
+      canLogYesterday,
+    };
+  }
+
+  if (missedTail <= freezes) {
+    freezes -= missedTail;
+    freezesUsedTotal += missedTail;
+    usedFreeze = true;
+    const latestFrozenNight = beforeNoon ? addDaysToDateString(todayKey, -2) : yesterdayKey;
+    lastFreezeDate = latestFrozenNight;
+    return {
+      current,
+      longest,
+      freezesAvailable: freezes,
+      freezesUsedTotal,
+      usedFreeze,
+      usedFreezeLastNight: latestFrozenNight === yesterdayKey,
+      lastFreezeDate,
+      atRisk: true,
+      broken: false,
+      canLogYesterday,
+    };
+  }
+
   return {
-    level: current.level,
-    title: current.title,
-    blurb: current.blurb,
-    floor: current.floor,
-    next: nextLevel ? nextLevel.floor : null,
-    nextTitle: nextLevel ? nextLevel.title : null,
-    progress: nextLevel ? Math.min(1, Math.max(0, done / span)) : 1,
+    current: 0,
+    longest,
+    freezesAvailable: freezes,
+    freezesUsedTotal,
+    usedFreeze: false,
+    usedFreezeLastNight: false,
+    lastFreezeDate,
+    atRisk: false,
+    broken: longest > 0,
+    canLogYesterday,
   };
 }
 
-export function getNextMilestone(totalCheckIns: number): Milestone | null {
-  return MILESTONES.find((m) => m.count > totalCheckIns) ?? null;
-}
-
-export function getUnlockedMilestones(totalCheckIns: number): Milestone[] {
-  return MILESTONES.filter((m) => m.count <= totalCheckIns);
-}
-
-/** The streak milestone that was crossed by going from `prev` to `next`. */
+/** The streak milestone (3, 7, 14, or 30) crossed by going from prev to next. */
 export function crossedStreakMilestone(prev: number, next: number): number | null {
   return STREAK_MILESTONES.find((m) => next >= m && prev < m) ?? null;
 }
 
-const POSITIVE_OUTCOMES = new Set(["cooked_loved", "cooked_fine", "leftovers"]);
-
 export function computeMomentum(
   records: CheckInRecord[],
-  opts: { weekLogged?: number; weekTotal?: number; now?: Date } = {},
+  opts: { weekLogged?: number; weekTotal?: number; now?: Date; initialFreezes?: number } = {},
 ): MomentumStats {
   const now = opts.now ?? new Date();
-  const totalCheckIns = new Set(records.map((r) => toDateKey(new Date(r.created_at)))).size;
-  const streak = computeStreak(records, now);
-  const wins = records.filter((r) => r.outcome && POSITIVE_OUTCOMES.has(r.outcome)).length;
+  const dateKeys = records.map(getCheckInDateKey);
+  const totalCheckIns = new Set(dateKeys).size;
+  const streak = computeStreak(records, now, { initialFreezes: opts.initialFreezes });
 
-  // Perfect weeks = ISO weeks with 7 distinct logged days.
   const perWeek = new Map<string, Set<string>>();
-  for (const r of records) {
-    const d = new Date(r.created_at);
-    const monday = new Date(d);
-    const dow = (d.getDay() + 6) % 7;
-    monday.setDate(d.getDate() - dow);
-    const key = toDateKey(monday);
-    if (!perWeek.has(key)) perWeek.set(key, new Set());
-    perWeek.get(key)!.add(toDateKey(d));
+  for (const key of dateKeys) {
+    const d = new Date(key + "T00:00:00Z");
+    const dow = (d.getUTCDay() + 6) % 7;
+    const mondayKey = addDaysToDateString(key, -dow);
+    if (!perWeek.has(mondayKey)) perWeek.set(mondayKey, new Set());
+    perWeek.get(mondayKey)!.add(key);
   }
   const perfectWeeks = [...perWeek.values()].filter((s) => s.size >= 7).length;
 
   return {
     totalCheckIns,
     streak,
-    level: getLevel(totalCheckIns),
     weekLogged: opts.weekLogged ?? 0,
     weekTotal: opts.weekTotal ?? 7,
     perfectWeeks,
-    wins,
-    nextMilestone: getNextMilestone(totalCheckIns),
-    milestonesUnlocked: getUnlockedMilestones(totalCheckIns),
   };
 }
 
-/** Encouraging, non-shaming line for the current streak state. */
+/** Plain, calm streak copy without hype or exclamation marks. */
 export function streakLine(s: StreakResult): string {
-  if (s.current === 0 && s.broken) return "Streak reset — one log tonight starts it again.";
+  if (s.current === 0 && s.broken) return "New streak starts tonight.";
   if (s.current === 0) return "Log tonight to start your streak.";
-  if (s.usedGrace && s.atRisk) return "Streak saver used. Log tonight to lock it in.";
-  if (s.usedGrace) return "Missed a night — we kept your streak alive.";
-  if (s.atRisk) return "Still alive. Log tonight to keep it going.";
-  if (s.current >= 30) return "A full month of dinners. Extraordinary.";
-  if (s.current >= 21) return "Three weeks straight. Legendary.";
-  if (s.current >= 14) return "Two weeks. Unstoppable.";
-  if (s.current >= 7) return "A full week. The habit is real.";
-  if (s.current >= 5) return "Five nights strong.";
-  if (s.current >= 3) return "Momentum is building.";
-  if (s.current === 2) return "Two in a row — keep it going.";
-  return "First night on the board.";
+  if (s.usedFreezeLastNight) {
+    return `Streak freeze used last night. You're still on ${s.current}.`;
+  }
+  if (s.usedFreeze) {
+    return `Streak freeze used. ${s.current} ${s.current === 1 ? "night" : "nights"} in a row.`;
+  }
+  if (s.atRisk) {
+    return `${s.current} ${s.current === 1 ? "night" : "nights"} in a row. Log tonight to keep it going.`;
+  }
+  return `${s.current} ${s.current === 1 ? "night" : "nights"} in a row.`;
 }

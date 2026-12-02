@@ -9,6 +9,9 @@ export type Household = {
   num_adults: number;
   num_children: number;
   child_age_bands: string[];
+  streak_freezes_available?: number;
+  streak_freezes_used?: number;
+  streak_last_freeze_date?: string | null;
 };
 
 export type HouseholdPreferences = {

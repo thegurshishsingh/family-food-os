@@ -6,6 +6,7 @@ import { Check, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DAYS, type PlanDay } from "./types";
 import { deriveCheckInOutcome } from "@/lib/checkInOutcome";
+import { addDaysToDateString } from "@/lib/weekDates";
 
 const EFFORT_OPTIONS = [
   { value: "easy", emoji: "😌", label: "Easy" },
@@ -53,10 +54,11 @@ interface RetroCheckInDialogProps {
   onOpenChange: (open: boolean) => void;
   day: PlanDay | null;
   householdId: string;
+  weekStart?: string;
   onCheckedIn: (dayId: string) => void;
 }
 
-const RetroCheckInDialog = ({ open, onOpenChange, day, householdId, onCheckedIn }: RetroCheckInDialogProps) => {
+const RetroCheckInDialog = ({ open, onOpenChange, day, householdId, weekStart, onCheckedIn }: RetroCheckInDialogProps) => {
   const [effort, setEffort] = useState<string | null>(null);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -83,13 +85,15 @@ const RetroCheckInDialog = ({ open, onOpenChange, day, householdId, onCheckedIn 
     if (!day || (!effort && selectedTags.length === 0)) return;
     setSaving(true);
     const outcome = deriveCheckInOutcome(selectedTags, effort);
-    const { error } = await supabase.from("evening_checkins").insert({
+    const planDate = weekStart ? addDaysToDateString(weekStart, day.day_of_week) : null;
+    const { error } = await supabase.from("evening_checkins").upsert({
       plan_day_id: day.id,
       household_id: householdId,
       tags: [...selectedTags, "retro_checkin"],
       effort_level: effort,
       outcome,
-    } as any);
+      ...(planDate ? { plan_date: planDate } : {}),
+    } as any, { onConflict: "plan_day_id" });
     if (error) {
       toast({ variant: "destructive", title: "Check-in failed", description: error.message });
       setSaving(false);

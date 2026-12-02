@@ -118,6 +118,14 @@ serve(async (req) => {
       .eq("household_id", household_id)
       .limit(50);
 
+    const { data: carriedMeals } = await supabaseClient
+      .from("carried_meals")
+      .select("id, meal_name, meal_description, cuisine_type, prep_time_minutes")
+      .eq("household_id", household_id)
+      .is("used_in_plan_id", null)
+      .order("created_at", { ascending: true })
+      .limit(10);
+
     const { data: checkins } = await supabaseClient
       .from("evening_checkins")
       .select("tags, effort_level, outcome, plan_day_id, created_at")
@@ -178,6 +186,11 @@ serve(async (req) => {
     }
 
     const learningBlock = renderInsightsForPrompt(insights);
+    const carriedBlock = carriedMeals?.length
+      ? `\nCARRIED FROM LAST WEEK (USE THESE FIRST on cook nights — ingredients were already planned/bought):\n${carriedMeals
+          .map((m: any) => `  - "${m.meal_name}"${m.meal_description ? ` (${m.meal_description})` : ""}`)
+          .join("\n")}\n`
+      : "";
     const prompt =
       buildPrompt(
         household,
@@ -190,6 +203,7 @@ serve(async (req) => {
         checkinInsights,
         setup,
       ) +
+      carriedBlock +
       "\n" +
       learningBlock;
 
@@ -523,6 +537,14 @@ Return ONLY valid JSON, no markdown.`;
         .from("household_preferences")
         .update({ preferred_takeout_frequency: setup.takeout_days.length })
         .eq("household_id", household_id);
+    }
+
+    // Mark carried-over meals as used in this new plan
+    if (carriedMeals?.length) {
+      await supabaseClient
+        .from("carried_meals")
+        .update({ used_in_plan_id: newPlan.id })
+        .in("id", carriedMeals.map((m: any) => m.id));
     }
 
     // Fire weekly-plan-ready push notification (best effort, non-blocking)

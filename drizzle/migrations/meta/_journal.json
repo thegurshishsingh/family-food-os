@@ -36,6 +36,13 @@
       "when": 1796181757221,
       "tag": "0004_study_signup_source_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796218622460,
+      "tag": "0005_retention_part1_freezes_and_carried_meals",
+      "breakpoints": true
     }
   ]
 }

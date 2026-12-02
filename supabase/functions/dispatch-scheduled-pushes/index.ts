@@ -573,8 +573,9 @@ async function buildTonightMealByUser(
   return out;
 }
 
-// Per-user streak state derived from evening_checkins (distinct local-ish
-// days). Mirrors src/lib/gamification.ts: one missed day is forgiven.
+// Per-user streak state derived from evening_checkins (by plan_date, fallback
+// created_at). Mirrors src/lib/gamification.ts: up to 2 streak freezes, auto-used
+// on missed nights, 1 earned back per 7 logged nights.
 async function buildStreakByUser(
   supabase: SupabaseAdmin,
   userIds: string[],
@@ -596,7 +597,7 @@ async function buildStreakByUser(
   since.setDate(since.getDate() - 120);
   const { data: checkins } = await supabase
     .from("evening_checkins")
-    .select("household_id, created_at")
+    .select("household_id, created_at, plan_date")
     .in("household_id", householdIds)
     .gte("created_at", since.toISOString());
   if (!checkins?.length) return out;
@@ -616,11 +617,11 @@ async function buildStreakByUser(
   const daysBetween = (a: string, b: string) =>
     Math.round((new Date(a + "T00:00:00Z").getTime() - new Date(b + "T00:00:00Z").getTime()) / 86_400_000);
 
-  const byHousehold = new Map<string, string[]>();
+  const byHousehold = new Map<string, { created_at: string; plan_date: string | null }[]>();
   for (const c of checkins) {
     const hid = c.household_id as string;
     const arr = byHousehold.get(hid) ?? [];
-    arr.push(c.created_at as string);
+    arr.push({ created_at: c.created_at as string, plan_date: (c.plan_date as string | null) ?? null });
     byHousehold.set(hid, arr);
   }
 
@@ -629,29 +630,44 @@ async function buildStreakByUser(
     if (!hid) continue;
     const tz = byUser[uid]?.tz || "UTC";
     const rows = byHousehold.get(hid) ?? [];
-    const keys = [...new Set(rows.map((r) => localDayKey(r, tz)))].sort((a, b) => (a > b ? -1 : 1));
+    const todayKey = localDayKey(new Date().toISOString(), tz);
+    const keys = [
+      ...new Set(rows.map((r) => (r.plan_date && /^\d{4}-\d{2}-\d{2}$/.test(r.plan_date) ? r.plan_date : localDayKey(r.created_at, tz)))),
+    ]
+      .filter((k) => k <= todayKey)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     if (!keys.length) {
       out[uid] = { current: 0, loggedToday: false, brokenRecently: false };
       continue;
     }
-    const todayKey = localDayKey(new Date().toISOString(), tz);
-    const diffHead = daysBetween(todayKey, keys[0]);
-    const loggedToday = diffHead === 0;
-    if (diffHead > 2) {
-      out[uid] = { current: 0, loggedToday: false, brokenRecently: diffHead <= 10 };
+    let freezes = 2;
+    let current = 1;
+    let loggedSinceEarn = 1;
+    for (let i = 1; i < keys.length; i++) {
+      const missed = daysBetween(keys[i], keys[i - 1]) - 1;
+      if (missed === 0) {
+        current += 1;
+      } else if (missed > 0 && missed <= freezes) {
+        freezes -= missed;
+        current += 1;
+      } else {
+        current = 1;
+      }
+      loggedSinceEarn += 1;
+      if (loggedSinceEarn >= 7) {
+        loggedSinceEarn -= 7;
+        freezes = Math.min(2, freezes + 1);
+      }
+    }
+    const lastLogged = keys[keys.length - 1];
+    const diffTail = daysBetween(todayKey, lastLogged);
+    const loggedToday = diffTail === 0;
+    const missedTail = Math.max(0, diffTail - 1);
+    if (!loggedToday && missedTail > freezes) {
+      out[uid] = { current: 0, loggedToday: false, brokenRecently: diffTail <= 10 };
       continue;
     }
-    let usedGrace = diffHead === 2;
-    let count = 1;
-    for (let i = 1; i < keys.length; i++) {
-      const gap = daysBetween(keys[i - 1], keys[i]);
-      if (gap === 1) count++;
-      else if (gap === 2 && !usedGrace) {
-        usedGrace = true;
-        count++;
-      } else break;
-    }
-    out[uid] = { current: count, loggedToday, brokenRecently: false };
+    out[uid] = { current, loggedToday, brokenRecently: false };
   }
   return out;
 }

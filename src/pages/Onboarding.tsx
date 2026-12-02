@@ -12,6 +12,9 @@ import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { parseBudgetInput } from "@/lib/budget";
 import { CHILD_AGE_BANDS, syncChildAgeBandSlots } from "@/lib/childAgeBands";
+import { trackEvent } from "@/lib/analytics";
+import { buildFastFirstPlanSetup } from "@/lib/fastFirstPlan";
+import { getLocalDateString } from "@/lib/weekDates";
 
 const CUISINES = ["Italian", "Mexican", "Chinese", "Japanese", "Indian", "Thai", "Mediterranean", "American", "Korean", "French", "Middle Eastern", "Vietnamese"];
 const DIETARY = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Keto", "Paleo", "Halal", "Kosher", "Low-sodium", "Nut-free"];
@@ -35,6 +38,8 @@ const STEPS = [
 const Onboarding = () => {
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [generatingFirstPlan, setGeneratingFirstPlan] = useState(false);
+  const [progressStage, setProgressStage] = useState("Reading your household preferences");
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -178,9 +183,55 @@ const Onboarding = () => {
           console.error("[onboarding] welcome email error:", err);
         });
 
-      navigate("/planner");
+      const completedAt = new Date().toISOString();
+      void trackEvent("onboarding_completed", {
+        household_id: household.id,
+        completed_at: completedAt,
+      });
+
+      // Automatically generate the first plan from onboarding answers with sensible defaults.
+      setGeneratingFirstPlan(true);
+      setProgressStage("Picking dinners for your week");
+      const jsDay = new Date().getDay();
+      const todayDow = jsDay === 0 ? 6 : jsDay - 1;
+      const { apiSetup } = buildFastFirstPlanSetup({
+        todayDow,
+        takeoutFrequency: takeoutFreq,
+        savedMealNames: savedMeals.map((m) => m.name),
+      });
+
+      const stageTimer = window.setTimeout(() => {
+        setProgressStage("Building recipes and your grocery list");
+      }, 3500);
+
+      try {
+        const { data: planRes, error: genError } = await supabase.functions.invoke("generate-meal-plan", {
+          body: {
+            household_id: household.id,
+            local_date: getLocalDateString(),
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            setup: apiSetup,
+          },
+        });
+        window.clearTimeout(stageTimer);
+        if (genError || !planRes?.success) {
+          throw genError || new Error("Could not generate your first plan");
+        }
+        void trackEvent("first_plan_created", {
+          household_id: household.id,
+          plan_id: planRes.plan_id ?? null,
+          created_at: new Date().toISOString(),
+          source: "auto_after_onboarding",
+        });
+        navigate("/planner", { replace: true, state: { firstPlanReady: true } });
+      } catch (genErr) {
+        window.clearTimeout(stageTimer);
+        console.error("[onboarding] automatic first plan failed:", genErr);
+        navigate("/planner", { replace: true, state: { firstPlanFailed: true } });
+      }
     } catch (err: any) {
       toast({ variant: "destructive", title: "Error", description: err.message });
+      setGeneratingFirstPlan(false);
     } finally {
       setLoading(false);
     }
@@ -194,6 +245,25 @@ const Onboarding = () => {
     if (step === 3) return true;
     return true;
   };
+
+  if (generatingFirstPlan) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 text-center">
+        <div className="max-w-sm w-full space-y-6">
+          <Logo size="sm" className="mx-auto" />
+          <div className="w-10 h-10 mx-auto border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <div className="space-y-2">
+            <h1 className="text-2xl font-serif font-semibold text-foreground">
+              Putting your week together
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {progressStage}. This usually takes a few seconds.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background flex flex-col">

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useHousehold } from "@/hooks/useHousehold";
@@ -35,6 +35,7 @@ import { formatStartDay, formatWeekRange, getLocalDateString, isPlanCurrentWeek,
 import { countSetupNights } from "@/lib/nightCounts";
 import { toPossessive } from "@/lib/possessive";
 import { PlannerSkeleton } from "@/components/PageSkeletons";
+import { trackEvent } from "@/lib/analytics";
 
 type PlanType = "full_week" | "partial_week" | null;
 
@@ -81,6 +82,8 @@ const Planner = () => {
   const [showReplanSetup, setShowReplanSetup] = useState(false);
   const [showReplanConfirm, setShowReplanConfirm] = useState(false);
   const [generationMessage, setGenerationMessage] = useState("");
+  const [firstPlanFallbackNotice, setFirstPlanFallbackNotice] = useState(false);
+  const [carriedMeals, setCarriedMeals] = useState<{ id: string; meal_name: string }[]>([]);
   const [retroCheckinDay, setRetroCheckinDay] = useState<PlanDay | null>(null);
 
   // Smart week detection state
@@ -90,8 +93,22 @@ const Planner = () => {
   const [planLabel, setPlanLabel] = useState<string | undefined>(undefined);
 
   const navigate = useNavigate();
+  const location = useLocation();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Handle handoff from automatic first-plan generation after onboarding.
+  useEffect(() => {
+    const state = location.state as { firstPlanReady?: boolean; firstPlanFailed?: boolean } | null;
+    if (!state) return;
+    if (state.firstPlanReady) {
+      setGenerationMessage("Your week is ready.");
+    } else if (state.firstPlanFailed) {
+      setFirstPlanFallbackNotice(true);
+      setShowReplanSetup(true);
+    }
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location.pathname, location.search, location.state, navigate]);
 
   const jsDay = new Date().getDay();
   const actualTodayDow = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon..6=Sun
@@ -128,8 +145,19 @@ const Planner = () => {
       navigate("/onboarding");
       return;
     }
-    void Promise.all([loadPlan(), loadSavedMealNames()]);
+    void Promise.all([loadPlan(), loadSavedMealNames(), loadCarriedMeals()]);
   }, [household, hhLoading]);
+
+  const loadCarriedMeals = async () => {
+    if (!household) return;
+    const { data } = await supabase
+      .from("carried_meals")
+      .select("id, meal_name")
+      .eq("household_id", household.id)
+      .is("used_in_plan_id", null)
+      .order("created_at", { ascending: true });
+    setCarriedMeals((data as { id: string; meal_name: string }[]) ?? []);
+  };
 
   const loadSavedMealNames = async () => {
     if (!household) return;
@@ -357,6 +385,16 @@ const Planner = () => {
       const { data, error } = await supabase.functions.invoke("generate-meal-plan", { body });
       if (error) throw error;
 
+      if (!plan) {
+        void trackEvent("first_plan_created", {
+          household_id: household.id,
+          plan_id: data?.plan_id ?? null,
+          created_at: new Date().toISOString(),
+          source: "wizard",
+        });
+      }
+      setFirstPlanFallbackNotice(false);
+
       // Build generation message
       if (setupData?.partialWeek) {
         setGenerationMessage(`Your ${setupData.partialWeek.dayCount}-day plan is ready. Quick meals to get you through the week.`);
@@ -376,8 +414,8 @@ const Planner = () => {
         setGenerationMessage("Your weekly plan is ready.");
       }
 
-      await Promise.all([loadPlan(), refreshHousehold()]);
-      toast({ title: "Plan generated!", description: setupData?.partialWeek ? "Your quick plan is ready." : "Your personalized meal plan is ready." });
+      await Promise.all([loadPlan(), refreshHousehold(), loadCarriedMeals()]);
+      toast({ title: "Your week is ready", description: setupData?.partialWeek ? "Your plan for the rest of the week is ready." : "Your weekly meal plan is ready." });
     } catch (err: any) {
       toast({ variant: "destructive", title: "Generation failed", description: err.message });
     } finally {
@@ -571,9 +609,9 @@ const Planner = () => {
           subtitle={plan ? formatWeekRange(plan.week_start) : "No plan yet"}
           action={
             plan ? (
-              <Button onClick={() => setShowReplanConfirm(true)} disabled={generating} variant="outline" className="gap-2 rounded-xl">
+              <Button onClick={() => setShowReplanSetup((prev) => !prev)} disabled={generating} variant="outline" className="gap-2 rounded-xl">
                 <RefreshCw className="w-4 h-4" />
-                {planIsFutureWeek ? "Replan this plan" : "Replan this week"}
+                {showReplanSetup ? "Close setup" : planIsFutureWeek ? "Adjust this plan" : "Adjust this week"}
               </Button>
             ) : undefined
           }
@@ -619,6 +657,19 @@ const Planner = () => {
             <Card className="border-primary/20 bg-primary/[0.03]">
               <CardContent className="py-3 px-5">
                 <p className="text-sm font-medium text-foreground">{generationMessage}</p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Fallback notice if automatic first plan failed after onboarding */}
+        {firstPlanFallbackNotice && !plan && (
+          <div className="mb-4">
+            <Card className="border-border bg-muted/40">
+              <CardContent className="py-3 px-5">
+                <p className="text-sm font-medium text-foreground">
+                  We could not build your first plan automatically. Pick your preferences below to generate it.
+                </p>
               </CardContent>
             </Card>
           </div>
@@ -697,16 +748,46 @@ const Planner = () => {
         {plan && household && planIsCurrentWeek && (
           <div className="mb-4" id="tonight-checkin">
             <DailyDinnerCard
-              householdName={household.name}
               todayDay={days.find((d) => d.day_of_week === todayDow) || null}
+              yesterdayDay={todayDow > 0 ? days.find((d) => d.day_of_week === todayDow - 1) || null : null}
+              days={days}
+              weekStart={plan.week_start}
+              planId={plan.id}
               householdId={household.id}
               checkedIn={(() => {
                 const td = days.find((d) => d.day_of_week === todayDow);
                 return td ? checkedInDays.has(td.id) : false;
               })()}
+              yesterdayCheckedIn={(() => {
+                if (todayDow === 0) return true;
+                const yd = days.find((d) => d.day_of_week === todayDow - 1);
+                return yd ? checkedInDays.has(yd.id) : true;
+              })()}
+              checkedInDays={checkedInDays}
               onCheckedIn={(dayId) => setCheckedInDays((prev) => new Set([...prev, dayId]))}
               onFeedback={submitFeedback}
+              onDaysUpdated={(nextDays) => setDays(nextDays)}
+              onCarriedMealsChanged={() => void loadCarriedMeals()}
             />
+          </div>
+        )}
+
+        {/* Carried to next week list */}
+        {carriedMeals.length > 0 && (
+          <div className="mb-4">
+            <Card className="border-border/60 bg-card/80">
+              <CardContent className="py-3.5 px-5">
+                <p className="text-xs font-medium text-muted-foreground mb-1">
+                  Carried to next week
+                </p>
+                <p className="text-sm text-foreground">
+                  {carriedMeals.map((m) => m.meal_name).join(", ")}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Next week's plan will use {carriedMeals.length === 1 ? "this meal" : "these meals"} first.
+                </p>
+              </CardContent>
+            </Card>
           </div>
         )}
 
@@ -735,7 +816,8 @@ const Planner = () => {
             <MomentumCard
               householdId={household.id}
               weekLogged={days.filter((d) => checkedInDays.has(d.id)).length}
-              weekTotal={Math.max(days.length, 1)}
+              weekTotal={Math.max(days.length, 7)}
+              weekLoggedDows={days.filter((d) => checkedInDays.has(d.id)).map((d) => d.day_of_week)}
               refreshKey={checkedInDays.size}
               onViewRecap={() => navigate("/history")}
             />
@@ -916,10 +998,11 @@ const Planner = () => {
           onOpenChange={(o) => { if (!o) setRetroCheckinDay(null); }}
           day={retroCheckinDay}
           householdId={household.id}
+          weekStart={plan?.week_start}
           onCheckedIn={(dayId) => {
             setCheckedInDays((prev) => new Set([...prev, dayId]));
             setRetroCheckinDay(null);
-            toast({ title: `${DAYS[retroCheckinDay?.day_of_week ?? 0]} checked in!`, description: "Retroactive check-in recorded." });
+            toast({ title: `${DAYS[retroCheckinDay?.day_of_week ?? 0]} logged`, description: "Dinner check-in saved." });
           }}
         />
       )}

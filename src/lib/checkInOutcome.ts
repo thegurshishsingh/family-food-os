@@ -39,8 +39,9 @@ export function deriveCheckInOutcome(
   if (t.has("too_much_work") || effort === "too_much") return "too_hard";
 
   // Mode-driven signals
-  if (t.has("ordered_out")) return "ordered_out";
-  if (t.has("great_leftovers")) return "leftovers";
+  if (t.has("skipped")) return "skipped";
+  if (t.has("ordered_out") || t.has("ordered_in") || t.has("ate_out")) return "ordered_out";
+  if (t.has("great_leftovers") || t.has("leftovers")) return "leftovers";
 
   // Positive cooked outcomes
   if (t.has("cooked_it") && t.has("everyone_liked")) return "cooked_loved";

@@ -6,6 +6,7 @@ import { Check, Sparkles, Flame } from "lucide-react";
 import { DAYS, type PlanDay } from "./types";
 import { deriveCheckInOutcome } from "@/lib/checkInOutcome";
 import { computeStreak, type CheckInRecord } from "@/lib/gamification";
+import { addDaysToDateString } from "@/lib/weekDates";
 
 
 const EFFORT_OPTIONS = [
@@ -52,10 +53,11 @@ function generateSmartLine(tags: string[], effort: string | null, meal: PlanDay)
 interface InlineCheckInProps {
   day: PlanDay;
   householdId: string;
+  weekStart?: string;
   onCheckedIn: (dayId: string) => void;
 }
 
-const InlineCheckIn = ({ day, householdId, onCheckedIn }: InlineCheckInProps) => {
+const InlineCheckIn = ({ day, householdId, weekStart, onCheckedIn }: InlineCheckInProps) => {
   const [expanded, setExpanded] = useState(false);
   const [effort, setEffort] = useState<string | null>(null);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -77,13 +79,15 @@ const InlineCheckIn = ({ day, householdId, onCheckedIn }: InlineCheckInProps) =>
     if (!effort && selectedTags.length === 0) return;
     setSaving(true);
     const outcome = deriveCheckInOutcome(selectedTags, effort);
-    const { error } = await supabase.from("evening_checkins").insert({
+    const planDate = weekStart ? addDaysToDateString(weekStart, day.day_of_week) : null;
+    const { error } = await supabase.from("evening_checkins").upsert({
       plan_day_id: day.id,
       household_id: householdId,
       tags: selectedTags,
       effort_level: effort,
       outcome,
-    } as any);
+      ...(planDate ? { plan_date: planDate } : {}),
+    } as any, { onConflict: "plan_day_id" });
     if (error) {
       toast({ variant: "destructive", title: "Check-in failed", description: error.message });
       setSaving(false);
@@ -97,7 +101,7 @@ const InlineCheckIn = ({ day, householdId, onCheckedIn }: InlineCheckInProps) =>
     void (async () => {
       const { data } = await supabase
         .from("evening_checkins")
-        .select("created_at")
+        .select("created_at, plan_date")
         .eq("household_id", householdId)
         .order("created_at", { ascending: false });
       setStreak(computeStreak((data as CheckInRecord[]) ?? []).current);
