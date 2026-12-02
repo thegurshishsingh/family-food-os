@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Family Food OS share card</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --background: #f1f5f1;
+      --background-light: #f6f8f5;
+      --green-haze: #d4e1d9;
+      --warm-haze: #e9e4d7;
+      --ink: #1c2c24;
+      --primary: #47775c;
+      --muted: #4b6255;
+      --screen: #ffffff;
+      --row: #f8faf8;
+      --line: #dce4df;
+      --selected: #eff5ef;
+      --selected-line: #8eae99;
+      --green-chip: #e3efe7;
+      --green-ink: #28583c;
+      --blue-chip: #e4f0f6;
+      --blue-ink: #1b567e;
+      --coral-chip: #fcece6;
+      --coral-ink: #a53b16;
+      --gold-chip: #f6f0e2;
+      --gold-ink: #7b510f;
+      --chip-fill: #dce7df;
+      --chip-border: #bacebf;
+      --shadow: 0 30px 55px #1c2c2440;
+      --logo-shadow: 0 10px 22px #47775c40;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'DM Sans', sans-serif; color: var(--ink); letter-spacing: 0; }
+    .card { position: relative; width: 1200px; height: 630px; overflow: hidden; background: radial-gradient(ellipse 360px 330px at 59% 18%, var(--green-haze), transparent), radial-gradient(ellipse 290px 300px at 11% 94%, var(--warm-haze), transparent), linear-gradient(120deg, var(--background-light), var(--background)); }
+    .left { position: absolute; top: 116px; left: 72px; width: 590px; }
+    .brand { display: flex; align-items: center; gap: 13px; font: 700 27px Georgia, serif; }
+    .logo { width: 44px; height: 44px; border-radius: 13px; background: var(--primary); color: var(--screen); display: grid; place-items: center; font-size: 24px; box-shadow: var(--logo-shadow); }
+    h1 { margin: 25px 0 23px; font: 700 60px/1.1 Georgia, serif; }
+    h1 span { color: var(--primary); }
+    .subline { margin: 0; font-size: 21px; line-height: 32px; color: var(--muted); }
+    .chips { display: flex; gap: 10px; margin-top: 29px; }
+    .chip { padding: 8px 17px; border: 1px solid var(--chip-border); background: var(--chip-fill); border-radius: 24px; color: var(--green-ink); font-size: 14px; font-weight: 600; }
+    .domain { margin-top: 24px; color: var(--primary); font-size: 15px; font-weight: 700; }
+    .phone { position: absolute; left: 778px; top: 65px; width: 320px; height: 694.4px; padding: 7px; border-radius: 45px; background: var(--ink); box-shadow: var(--shadow); }
+    .screen { position: relative; height: 100%; border-radius: 38.4px; overflow: hidden; background: var(--screen); padding: 0 17px; }
+    .island { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 82px; height: 24px; border-radius: 20px; background: var(--ink); }
+    .status { height: 53px; display: flex; align-items: flex-start; padding: 15px 6px 0; justify-content: space-between; font-size: 12px; font-weight: 700; }
+    .status-icons { display: flex; align-items: center; gap: 5px; height: 14px; }
+    .signal { display: flex; align-items: flex-end; gap: 2px; height: 10px; }
+    .signal i { width: 3px; background: var(--ink); border-radius: 1px; }
+    .signal i:nth-child(1) { height: 4px; } .signal i:nth-child(2) { height: 6px; } .signal i:nth-child(3) { height: 8px; } .signal i:nth-child(4) { height: 10px; }
+    .battery { width: 20px; height: 10px; border: 1px solid var(--muted); border-radius: 3px; padding: 1px; position: relative; }
+    .battery::before { content: ''; display: block; height: 100%; background: var(--ink); border-radius: 1px; }
+    .battery::after { content: ''; position: absolute; right: -3px; top: 2px; height: 4px; width: 2px; background: var(--muted); border-radius: 1px; }
+    .plan-header { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 19px; gap: 6px; }
+    .eyebrow { font-size: 9px; font-weight: 700; letter-spacing: 1px; color: var(--muted); margin-bottom: 5px; }
+    h2 { font: 700 21px/1.15 Georgia, serif; margin: 0; }
+    .reality { text-align: center; border: 1px solid var(--chip-border); border-radius: 12px; background: var(--selected); color: var(--green-ink); padding: 8px 10px; min-width: 55px; }
+    .reality strong { display: block; font-size: 17px; line-height: 20px; }
+    .reality span { display: block; font-size: 8px; letter-spacing: .5px; font-weight: 700; }
+    .days { display: grid; gap: 9px; }
+    .day { display: grid; grid-template-columns: 28px 1fr; align-items: center; gap: 10px; min-height: 72px; border: 1px solid var(--line); border-radius: 13px; padding: 11px 10px; background: var(--row); }
+    .day.selected { background: var(--selected); border-color: var(--selected-line); }
+    .weekday { font-size: 11px; font-weight: 700; color: var(--muted); }
+    .meal { font-size: 12px; line-height: 17px; font-weight: 600; }
+    .details { margin-top: 5px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .mode { padding: 2px 7px; border-radius: 12px; font-size: 8px; line-height: 12px; font-weight: 700; letter-spacing: .3px; background: var(--green-chip); color: var(--green-ink); }
+    .leftovers { background: var(--blue-chip); color: var(--blue-ink); }
+    .takeout { background: var(--coral-chip); color: var(--coral-ink); }
+    .dineout { background: var(--gold-chip); color: var(--gold-ink); }
+    .time { font-size: 9px; color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="left">
+      <div class="brand"><div class="logo">F</div>Family Food OS</div>
+      <h1>A whole week of<br>dinners, <span>decided.</span></h1>
+      <p class="subline">Cook nights, leftovers, takeout, and dine-out in<br>one weekly plan built around your real schedule.</p>
+      <div class="chips"><span class="chip">Cook</span><span class="chip">Leftovers</span><span class="chip">Takeout</span><span class="chip">Auto Groceries</span></div>
+      <div class="domain">familyfoodos.com</div>
+    </div>
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><div class="status-icons"><span class="signal"><i></i><i></i><i></i><i></i></span><svg width="13" height="11" viewBox="0 0 16 13" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4a11 11 0 0 1 14 0M4 7a6 6 0 0 1 8 0M7 10a2 2 0 0 1 2 0"/><circle cx="8" cy="12" r=".7" fill="currentColor" stroke="none"/></svg><span class="battery"></span></div></div>
+      <div class="plan-header"><div><div class="eyebrow">THIS WEEK</div><h2>Your dinner plan</h2></div><div class="reality"><strong>84</strong><span>REALITY</span></div></div>
+      <div class="days">
+        <div class="day"><span class="weekday">Mon</span><div><div class="meal">Sheet-pan chicken &amp; veg</div><div class="details"><span class="mode">COOK</span><span class="time">30 min</span></div></div></div>
+        <div class="day selected"><span class="weekday">Tue</span><div><div class="meal">Chicken grain bowls</div><div class="details"><span class="mode leftovers">LEFTOVERS</span><span class="time">10 min</span></div></div></div>
+        <div class="day"><span class="weekday">Wed</span><div><div class="meal">Thai green curry</div><div class="details"><span class="mode takeout">TAKEOUT</span><span class="time">Order in</span></div></div></div>
+        <div class="day"><span class="weekday">Thu</span><div><div class="meal">15-min garlic pasta</div><div class="details"><span class="mode">COOK</span><span class="time">15 min</span></div></div></div>
+        <div class="day"><span class="weekday">Fri</span><div><div class="meal">Pizza night out</div><div class="details"><span class="mode dineout">DINE OUT</span><span class="time">Booked</span></div></div></div>
+        <div class="day"><span class="weekday">Sat</span><div><div class="meal">Family taco bar</div><div class="details"><span class="mode">COOK</span><span class="time">25 min</span></div></div></div>
+      </div>
+    </div></div>
+  </main>
+</body>
+</html>

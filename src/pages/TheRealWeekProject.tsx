@@ -10,7 +10,7 @@ import StudySignupForm from "@/components/StudySignupForm";
 import { OG_IMAGE, SITE_URL } from "@/content/guides";
 import coverPhoto from "@/assets/real-week-cover.webp.asset.json";
 
-const STUDY_OG_IMAGE = "https://www.familyfoodos.com/real-week-og.jpg";
+const STUDY_OG_IMAGE = "https://www.familyfoodos.com/og-share-v2.png";
 
 const STUDYING = [
   "Meals that changed.",
