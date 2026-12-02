@@ -211,7 +211,7 @@ export function usePushNotifications() {
       body: {
         user_id: user.id,
         category: "test",
-        title: "Hello from Family Food OS 👋",
+        title: "Hello from Family Food OS",
         body: "Notifications are working. We'll only ping you when it matters.",
         url: "/planner",
       },

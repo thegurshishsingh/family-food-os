@@ -1073,6 +1073,10 @@ export type Database = {
     Functions: {
       ffos_acquire_ai: { Args: { p_operation: string }; Returns: Json }
       ffos_release_ai: { Args: { p_token: string }; Returns: undefined }
+      get_admin_retention_data: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_admin_study_signups: {
         Args: Record<PropertyKey, never>
         Returns: {

@@ -25,8 +25,8 @@ const DEFAULTS: Prefs = {
   enabled_dinner_reveal: true,
   enabled_evening_checkin: true,
   enabled_weekly_plan_ready: true,
-  dinner_reveal_time: "13:00",
-  evening_checkin_time: "19:30",
+  dinner_reveal_time: "16:30",
+  evening_checkin_time: "20:00",
   weekly_plan_ready_time: "09:00",
   weekly_plan_ready_days: [0],
 };
@@ -189,13 +189,15 @@ const NotificationsPage = () => {
         <Card className={!isSubscribed ? "opacity-60 pointer-events-none" : ""}>
           <CardHeader>
             <CardTitle className="text-lg">Reminder times</CardTitle>
-            <CardDescription>Tune each reminder. Toggle any of them off individually.</CardDescription>
+            <CardDescription>
+              At most two notifications per day, between 9 am and 9 pm local time, and only on days with a plan. Turn any off whenever you want.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             {/* Dinner reveal */}
             <ReminderRow
-              title="Today's dinner reveal"
-              description="A morning nudge so you know what's for dinner."
+              title="Tonight reminder"
+              description="Default 4:30 pm. Shows tonight's dinner and prep time, with a backup one tap away."
               enabled={prefs.enabled_dinner_reveal}
               onEnabledChange={(v) => update("enabled_dinner_reveal", v)}
               time={prefs.dinner_reveal_time}
@@ -205,8 +207,8 @@ const NotificationsPage = () => {
 
             {/* Evening check-in */}
             <ReminderRow
-              title="Evening check-in"
-              description="A quick tap after dinner so next week's plan gets smarter."
+              title="Streak saver"
+              description="Default 8:00 pm. Sent only if tonight is not logged yet and you have a streak of 2 or more."
               enabled={prefs.enabled_evening_checkin}
               onEnabledChange={(v) => update("enabled_evening_checkin", v)}
               time={prefs.evening_checkin_time}
@@ -218,7 +220,7 @@ const NotificationsPage = () => {
             <div className="space-y-3">
               <ReminderRow
                 title="Weekly plan ready"
-                description="When your fresh weekly plan is ready to review."
+                description="A reminder to set up dinners for the week ahead."
                 enabled={prefs.enabled_weekly_plan_ready}
                 onEnabledChange={(v) => update("enabled_weekly_plan_ready", v)}
                 time={prefs.weekly_plan_ready_time}

@@ -39,32 +39,32 @@ const CATEGORY_OPTIONS: CategoryOption[] = [
     label: "Generic test",
     groupLabel: "Diagnostic",
     description: "A no-op ping that bypasses category preferences. Use this to verify delivery.",
-    title: "Hello from Family Food OS 👋",
+    title: "Hello from Family Food OS",
     body: "Notifications are working. We'll only ping you when it matters.",
   },
   {
     value: "dinner_reveal",
-    label: "1 PM dinner reveal",
+    label: "4:30 pm tonight reminder",
     groupLabel: "Meal reminder",
-    description: "Daily lunchtime nudge with tonight's planned dinner. Respects the 'Dinner reveal' toggle.",
-    title: "Tonight's dinner is ready 🍽️",
-    body: "Tap to see what's on the menu and start prepping.",
+    description: "Late-afternoon reminder with tonight's dinner and prep time. Respects the tonight reminder toggle.",
+    title: "Tonight's dinner",
+    body: "Tonight: sheet-pan chicken, 25 minutes. Everything's on your list.",
   },
   {
     value: "evening_checkin",
-    label: "Evening check-in",
+    label: "8:00 pm streak saver",
     groupLabel: "Meal reminder",
-    description: "~7:30 PM nudge to log how dinner went. Respects the 'Evening check-in' toggle.",
-    title: "How did dinner go? ✨",
-    body: "Take 10 seconds to log tonight — it makes next week smarter.",
+    description: "Sent only when tonight is unlogged and your streak is 2 or more. Respects the streak saver toggle.",
+    title: "Keep your streak going",
+    body: "Log tonight in one tap to keep your 5-night streak.",
   },
   {
     value: "weekly_plan_ready",
     label: "Weekly plan ready",
     groupLabel: "Weekly plan update",
-    description: "Heads-up that next week's plan has been generated. Respects the 'Weekly plan' toggle.",
-    title: "Next week's plan is ready 📅",
-    body: "Your dinners are set. Take a peek and tweak anything.",
+    description: "Reminder to set up next week's dinners. Respects the weekly plan toggle.",
+    title: "Next week's dinners",
+    body: "Set up dinners for the week ahead in a couple of taps.",
   },
 ];
 
@@ -267,8 +267,8 @@ const NotificationsCard = () => {
     enabled_dinner_reveal: true,
     enabled_evening_checkin: true,
     enabled_weekly_plan_ready: true,
-    dinner_reveal_time: "13:00",
-    evening_checkin_time: "19:30",
+    dinner_reveal_time: "16:30",
+    evening_checkin_time: "20:00",
     weekly_plan_ready_time: "09:00",
     weekly_plan_ready_days: [0] as number[], // 0=Sun … 6=Sat
   });
@@ -427,11 +427,11 @@ const NotificationsCard = () => {
       const meal = await lookupTonightMeal(user!.id);
       if (meal) {
         if (opt.value === "dinner_reveal") {
-          title = `Tonight's dinner: ${meal} 🍽️`;
-          body = "Tap to see the recipe and prep ahead.";
+          title = "Tonight's dinner";
+          body = `Tonight: ${meal}. Everything's on your list.`;
         } else {
-          title = `How was ${meal}?`;
-          body = "Quick check-in helps us plan smarter next week.";
+          title = "Keep your streak going";
+          body = `Log ${meal} in one tap to keep your streak going.`;
         }
       }
     }
@@ -651,8 +651,9 @@ const NotificationsCard = () => {
         {(status === "default" || status === "loading") && status !== "loading" && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Get a friendly nudge at <strong>1 PM</strong> with tonight's dinner, an evening check-in
-              reminder, and a heads-up when next week's plan is ready.
+              Get a <strong>4:30 pm</strong> reminder with tonight's dinner and an{" "}
+              <strong>8:00 pm</strong> streak saver when you have an active streak. At most two
+              notifications a day, between 9 am and 9 pm.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button onClick={handleEnable} disabled={busy || resubBusy}>
@@ -685,7 +686,7 @@ const NotificationsCard = () => {
               <div className="rounded-lg border border-border/50 bg-muted/20 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="dinner-reveal" className="text-sm">
-                    Dinner reveal
+                    Tonight reminder
                   </Label>
                   <Switch
                     id="dinner-reveal"
@@ -711,7 +712,7 @@ const NotificationsCard = () => {
               <div className="rounded-lg border border-border/50 bg-muted/20 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="evening-checkin" className="text-sm">
-                    Evening check-in
+                    Streak saver
                   </Label>
                   <Switch
                     id="evening-checkin"

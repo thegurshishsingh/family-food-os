@@ -43,6 +43,8 @@ interface SendBody {
   // copy with tonight's dish name without losing the shared default.
   title_by_user?: Record<string, string>;
   body_by_user?: Record<string, string>;
+  // Optional per-user metadata (e.g. variant_id) stored on delivered event rows.
+  metadata_by_user?: Record<string, Record<string, unknown>>;
 }
 
 type PushSubscriptionRow = {
@@ -541,7 +543,7 @@ Deno.serve(async (req) => {
           device_id: sub.device_id ?? null,
           endpoint_host: endpointHost,
           household_context: body.context_by_user?.[sub.user_id] ?? {},
-          metadata: {},
+          metadata: body.metadata_by_user?.[sub.user_id] ?? {},
         });
       }
       if (rows.length) {

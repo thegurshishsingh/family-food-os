@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { Button } from "@/components/ui/button";
 import WeeklyPlanReadyAnalytics from "@/components/WeeklyPlanReadyAnalytics";
+import RetentionSection from "@/components/admin/RetentionSection";
 
 const AdminAnalytics = () => {
   const { user, loading: authLoading } = useAuth();
@@ -55,16 +56,18 @@ const AdminAnalytics = () => {
                 <ArrowLeft className="w-3.5 h-3.5" /> Study signups
               </Link>
               <h1 className="text-2xl font-serif font-semibold text-foreground">
-                Engagement Analytics
+                Retention & engagement
               </h1>
               <p className="text-sm text-muted-foreground">
-                Internal delivery, click, and open metrics for weekly plan notifications.
+                Household retention metrics and push notification delivery analytics.
               </p>
             </div>
             <Button asChild variant="outline" size="sm">
               <Link to="/planner">Back to app</Link>
             </Button>
           </div>
+
+          <RetentionSection />
 
           <WeeklyPlanReadyAnalytics />
         </div>

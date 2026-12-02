@@ -1,7 +1,23 @@
 // Cron-driven dispatcher: every 15 minutes, find subscriptions whose local time
-// just crossed 1:00 PM (dinner reveal) or 7:30 PM (evening check-in), and trigger
-// pushes via the send-push function. Per-user timezone aware.
+// just crossed their configured reminder slot (defaults: 4:30 pm Tonight reminder,
+// 8:00 pm streak saver, 9:00 am weekly plan), and trigger pushes via send-push.
+// Enforces: max 2 pushes/household/local day, quiet hours (9 am - 9 pm local),
+// plan-exists-for-today check, streak-saver conditions, and 5-day variant rotation.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  DEFAULT_SLOT_TIMES,
+  VARIANT_COOLDOWN_DAYS,
+  buildStreakSaverCopy,
+  buildTonightCopy,
+  buildWeeklyPlanCopy,
+  canSendMoreToday,
+  computeStreakSnapshot,
+  isWithinAllowedHours,
+  shouldSendStreakSaver,
+  type PushSlot,
+  type StreakSnapshot,
+  type TonightPlan,
+} from "../_shared/push-rules.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +41,7 @@ function parseJwtClaims(token: string): Record<string, unknown> | null {
   }
 }
 
-type Slot = "dinner_reveal" | "evening_checkin" | "weekly_plan_ready";
+type Slot = PushSlot;
 
 interface SlotConfig {
   defaultHour: number;
@@ -37,23 +53,23 @@ interface SlotConfig {
 
 const SLOTS: Record<Slot, SlotConfig> = {
   dinner_reveal: {
-    defaultHour: 13,
-    defaultMinute: 0,
-    title: "Tonight's dinner 🍽️",
-    body: "Tap to see what's on the plan and prep ahead.",
+    defaultHour: DEFAULT_SLOT_TIMES.dinner_reveal.hour,
+    defaultMinute: DEFAULT_SLOT_TIMES.dinner_reveal.minute,
+    title: "Tonight's dinner",
+    body: "Open your planner to see tonight's dinner.",
     url: "/planner",
   },
   evening_checkin: {
-    defaultHour: 19,
-    defaultMinute: 30,
-    title: "How did dinner go?",
-    body: "Quick check-in helps us plan smarter next week.",
+    defaultHour: DEFAULT_SLOT_TIMES.evening_checkin.hour,
+    defaultMinute: DEFAULT_SLOT_TIMES.evening_checkin.minute,
+    title: "Keep your streak going",
+    body: "Log tonight in one tap to keep your streak going.",
     url: "/planner",
   },
   weekly_plan_ready: {
-    defaultHour: 9,
-    defaultMinute: 0,
-    title: "Time to plan next week 📅",
+    defaultHour: DEFAULT_SLOT_TIMES.weekly_plan_ready.hour,
+    defaultMinute: DEFAULT_SLOT_TIMES.weekly_plan_ready.minute,
+    title: "Next week's dinners",
     body: "Set up dinners for the week ahead in a couple of taps.",
     url: "/planner",
   },
@@ -74,28 +90,56 @@ function parseTime(value: string | null | undefined, fallback: { hour: number; m
 function localHMW(
   timezone: string,
   now: Date
-): { hour: number; minute: number; weekday: number } | null {
+): { hour: number; minute: number; weekday: number; dateKey: string } | null {
   try {
     const fmt = new Intl.DateTimeFormat("en-US", {
       timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
       weekday: "short",
       hour12: false,
     });
     const parts = fmt.formatToParts(now);
-    const hour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "", 10);
+    const rawHour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "", 10);
+    const hour = rawHour === 24 ? 0 : rawHour;
     const minute = parseInt(parts.find((p) => p.type === "minute")?.value ?? "", 10);
     const wd = parts.find((p) => p.type === "weekday")?.value ?? "";
+    const year = parts.find((p) => p.type === "year")?.value ?? "";
+    const month = parts.find((p) => p.type === "month")?.value ?? "";
+    const day = parts.find((p) => p.type === "day")?.value ?? "";
     const weekdayMap: Record<string, number> = {
       Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
     };
     const weekday = weekdayMap[wd];
-    if (Number.isNaN(hour) || Number.isNaN(minute) || weekday === undefined) return null;
-    return { hour, minute, weekday };
+    if (Number.isNaN(hour) || Number.isNaN(minute) || weekday === undefined || !year || !month || !day) {
+      return null;
+    }
+    return { hour, minute, weekday, dateKey: `${year}-${month}-${day}` };
   } catch {
     return null;
   }
+}
+
+function localDateKeyForIso(iso: string, timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return new Date(iso).toISOString().slice(0, 10);
+  }
+}
+
+function addDaysToDateKey(dateKey: string, delta: number): string {
+  const d = new Date(dateKey + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
 }
 
 // True if the slot time falls inside [now - windowMin, now]
@@ -204,20 +248,26 @@ Deno.serve(async (req) => {
     weekday: number;
     local_hour: number;
     local_minute: number;
+    date_key: string;
   };
   const dinnerTargets: DispatchTarget[] = [];
   const checkinTargets: DispatchTarget[] = [];
   const weeklyTargets: DispatchTarget[] = [];
+  const localDateByUser = new Map<string, string>();
 
   for (const [userId, info] of Object.entries(byUser)) {
     const local = localHMW(info.tz, now);
     if (!local) continue;
+    // Quiet hours: never push before 9:00 am or after 9:00 pm local.
+    if (!isWithinAllowedHours(local)) continue;
+    localDateByUser.set(userId, local.dateKey);
     if (info.dinner && slotJustPassed(local, info.dinner.hour, info.dinner.minute, WINDOW_MIN)) {
       dinnerTargets.push({
         user_id: userId,
         weekday: local.weekday,
         local_hour: info.dinner.hour,
         local_minute: info.dinner.minute,
+        date_key: local.dateKey,
       });
     }
     if (info.checkin && slotJustPassed(local, info.checkin.hour, info.checkin.minute, WINDOW_MIN)) {
@@ -226,6 +276,7 @@ Deno.serve(async (req) => {
         weekday: local.weekday,
         local_hour: info.checkin.hour,
         local_minute: info.checkin.minute,
+        date_key: local.dateKey,
       });
     }
     if (
@@ -238,6 +289,7 @@ Deno.serve(async (req) => {
         weekday: local.weekday,
         local_hour: info.weekly.hour,
         local_minute: info.weekly.minute,
+        date_key: local.dateKey,
       });
     }
   }
@@ -254,35 +306,35 @@ Deno.serve(async (req) => {
   );
   const contextByUser = await buildContextByUser(supabase, allUserIds, now);
 
-  // Look up tonight's dinner per user so dinner_reveal + evening_checkin
-  // pushes can name the actual dish (e.g. "Tonight's dinner: Chicken Tikka").
-  // Only needed for users receiving one of those two slots.
-  const dinnerSlotUserIds = Array.from(
-    new Set([
-      ...dinnerTargets.map((t) => t.user_id),
-      ...checkinTargets.map((t) => t.user_id),
-    ])
-  );
-  // Each target carries the user's local weekday, but it's the same for
-  // both dinner & checkin slots in this tick. Map user → local weekday from
-  // whichever target we have first.
+  // Look up today's planned dinner for every candidate user.
+  // Rule: never send a push when there is no plan for today.
   const localWeekdayByUser = new Map<string, number>();
-  for (const t of [...dinnerTargets, ...checkinTargets]) {
+  for (const t of [...dinnerTargets, ...checkinTargets, ...weeklyTargets]) {
     if (!localWeekdayByUser.has(t.user_id)) localWeekdayByUser.set(t.user_id, t.weekday);
   }
-  const tonightMealByUser = await buildTonightMealByUser(
+  const tonightPlanByUser = await buildTonightPlanByUser(
     supabase,
-    dinnerSlotUserIds,
+    allUserIds,
     localWeekdayByUser,
+    localDateByUser,
     now
   );
 
-  // Streak state for evening_checkin targets, so the nudge can say what's
-  // actually at stake tonight ("your 6-night streak needs one log").
+  // Daily cap (max 2 pushes per household per local day) + 5-day variant history.
+  const { sentTodayByUser, recentVariantsByUser } = await buildDeliveryHistory(
+    supabase,
+    allUserIds,
+    byUser,
+    localDateByUser,
+    now
+  );
+
+  // Streak state for evening_checkin (streak saver) targets.
   const streakByUser = await buildStreakByUser(
     supabase,
     Array.from(new Set(checkinTargets.map((t) => t.user_id))),
-    byUser
+    byUser,
+    localDateByUser
   );
 
   let dispatched = 0;
@@ -294,13 +346,27 @@ Deno.serve(async (req) => {
     if (!targets.length) continue;
     const cfg = SLOTS[slot];
 
-    // Send-push expects a single per-call (weekday, local_hour, local_minute)
-    // for analytics. Group targets by their (weekday, hour, minute) tuple so
-    // the analytics rows are accurate. Most cron ticks have a single tuple per
-    // slot anyway since we run every 15 minutes.
+    // Filter targets by channel-protection rules before grouping.
+    const eligibleTargets: DispatchTarget[] = [];
+    for (const t of targets) {
+      const uid = t.user_id;
+      // Rule: no push when there is no plan for today.
+      if (!tonightPlanByUser[uid]) continue;
+      // Rule: at most 2 pushes per household per local day.
+      const sentCount = sentTodayByUser.get(uid) ?? 0;
+      if (!canSendMoreToday(sentCount)) continue;
+      // Rule: streak saver only if tonight is unlogged, streak >= 2, and not held only by a freeze.
+      if (slot === "evening_checkin" && !shouldSendStreakSaver(streakByUser[uid])) {
+        continue;
+      }
+      eligibleTargets.push(t);
+      sentTodayByUser.set(uid, sentCount + 1);
+    }
+    if (!eligibleTargets.length) continue;
+
     type GroupKey = string;
     const groups = new Map<GroupKey, DispatchTarget[]>();
-    for (const t of targets) {
+    for (const t of eligibleTargets) {
       const key = `${t.weekday}-${t.local_hour}-${t.local_minute}`;
       const arr = groups.get(key);
       if (arr) arr.push(t);
@@ -309,53 +375,46 @@ Deno.serve(async (req) => {
 
     for (const group of groups.values()) {
       const ids = group.map((t) => t.user_id);
-      // Pre-generate per-user event ids so they're stable for analytics.
       const eventIdsByUser: Record<string, string> = {};
       for (const uid of ids) eventIdsByUser[uid] = crypto.randomUUID();
 
-      // Pass only this group's user contexts to keep the payload small.
       const contextForGroup: Record<string, unknown> = {};
       for (const uid of ids) {
         if (contextByUser[uid]) contextForGroup[uid] = contextByUser[uid];
       }
 
-      // Personalize dinner_reveal and evening_checkin copy with tonight's
-      // dish name, when we found one for the user.
       const titleByUser: Record<string, string> = {};
       const bodyByUser: Record<string, string> = {};
-      if (slot === "dinner_reveal" || slot === "evening_checkin") {
-        for (const uid of ids) {
-          const meal = tonightMealByUser[uid];
-          if (!meal) continue;
-          if (slot === "dinner_reveal") {
-            titleByUser[uid] = "Tonight's dinner 🍽️";
-            bodyByUser[uid] = `${meal} — tap for the recipe and prep tips.`;
-          } else {
-            titleByUser[uid] = "How did dinner go?";
-            bodyByUser[uid] = `Quick check-in for ${meal} — helps us plan smarter.`;
-          }
-        }
-        // Streak-at-risk copy wins over the generic check-in nudge.
-        if (slot === "evening_checkin") {
-          for (const uid of ids) {
-            const st = streakByUser[uid];
-            if (!st || st.loggedToday) continue;
-            const meal = tonightMealByUser[uid];
-            if (st.current >= 2) {
-              titleByUser[uid] = `Your ${st.current}-night streak is waiting 🔥`;
-              bodyByUser[uid] = meal
-                ? `One tap on ${meal} keeps it alive.`
-                : `One tap tonight keeps it alive.`;
-            } else if (st.current === 1) {
-              titleByUser[uid] = "Two nights in a row?";
-              bodyByUser[uid] = meal
-                ? `Log ${meal} and your streak starts building.`
-                : "Log tonight and your streak starts building.";
-            } else if (st.brokenRecently) {
-              titleByUser[uid] = "Pick it back up tonight";
-              bodyByUser[uid] = "One log restarts your streak — no catching up needed.";
-            }
-          }
+      const metadataByUser: Record<string, Record<string, unknown>> = {};
+
+      for (const t of group) {
+        const uid = t.user_id;
+        const recent = recentVariantsByUser.get(uid) ?? new Set<string>();
+        const seed = `${uid}:${t.date_key}:${slot}`;
+
+        if (slot === "dinner_reveal") {
+          const plan = tonightPlanByUser[uid];
+          const copy = buildTonightCopy(plan, recent, seed);
+          titleByUser[uid] = copy.title;
+          bodyByUser[uid] = copy.body;
+          metadataByUser[uid] = { variant_id: copy.variantId };
+          recent.add(copy.variantId);
+          recentVariantsByUser.set(uid, recent);
+        } else if (slot === "evening_checkin") {
+          const st = streakByUser[uid];
+          const copy = buildStreakSaverCopy(st.current, recent, seed);
+          titleByUser[uid] = copy.title;
+          bodyByUser[uid] = copy.body;
+          metadataByUser[uid] = { variant_id: copy.variantId };
+          recent.add(copy.variantId);
+          recentVariantsByUser.set(uid, recent);
+        } else {
+          const copy = buildWeeklyPlanCopy(recent, seed);
+          titleByUser[uid] = copy.title;
+          bodyByUser[uid] = copy.body;
+          metadataByUser[uid] = { variant_id: copy.variantId };
+          recent.add(copy.variantId);
+          recentVariantsByUser.set(uid, recent);
         }
       }
 
@@ -378,6 +437,7 @@ Deno.serve(async (req) => {
           context_by_user: contextForGroup,
           title_by_user: titleByUser,
           body_by_user: bodyByUser,
+          metadata_by_user: metadataByUser,
         }),
       });
       if (res.ok) dispatched += ids.length;
@@ -499,16 +559,81 @@ async function buildContextByUser(
   return result;
 }
 
-// Look up tonight's dinner per user. Returns a map user_id → meal_name.
+// Fetch recent delivered push events (last 5 days) to enforce:
+// - max 2 pushes per household per local day (counting distinct event_ids)
+// - never repeating the same wording variant within 5 days
+async function buildDeliveryHistory(
+  supabase: SupabaseAdmin,
+  userIds: string[],
+  byUser: Record<string, { tz: string }>,
+  localDateByUser: Map<string, string>,
+  now: Date
+): Promise<{
+  sentTodayByUser: Map<string, number>;
+  recentVariantsByUser: Map<string, Set<string>>;
+}> {
+  const sentTodayByUser = new Map<string, number>();
+  const recentVariantsByUser = new Map<string, Set<string>>();
+  if (!userIds.length) return { sentTodayByUser, recentVariantsByUser };
+
+  const since = new Date(now);
+  since.setUTCDate(since.getUTCDate() - VARIANT_COOLDOWN_DAYS);
+
+  const { data: rows, error } = await supabase
+    .from("push_notification_events")
+    .select("user_id, event_id, occurred_at, metadata")
+    .in("user_id", userIds)
+    .eq("event_type", "delivered")
+    .gte("occurred_at", since.toISOString());
+
+  if (error) {
+    console.error("[dispatcher] delivery history lookup failed", error);
+    return { sentTodayByUser, recentVariantsByUser };
+  }
+
+  const todayEventIdsByUser = new Map<string, Set<string>>();
+  for (const r of rows ?? []) {
+    const uid = r.user_id as string;
+    const tz = byUser[uid]?.tz || "UTC";
+    const todayKey = localDateByUser.get(uid);
+    const occurredAt = r.occurred_at as string | null;
+
+    if (todayKey && occurredAt) {
+      const eventDay = localDateKeyForIso(occurredAt, tz);
+      if (eventDay === todayKey) {
+        const set = todayEventIdsByUser.get(uid) ?? new Set<string>();
+        set.add(r.event_id as string);
+        todayEventIdsByUser.set(uid, set);
+      }
+    }
+
+    const meta = (r.metadata ?? {}) as Record<string, unknown>;
+    if (typeof meta.variant_id === "string" && meta.variant_id) {
+      const vset = recentVariantsByUser.get(uid) ?? new Set<string>();
+      vset.add(meta.variant_id);
+      recentVariantsByUser.set(uid, vset);
+    }
+  }
+
+  for (const [uid, set] of todayEventIdsByUser.entries()) {
+    sentTodayByUser.set(uid, set.size);
+  }
+
+  return { sentTodayByUser, recentVariantsByUser };
+}
+
+// Look up tonight's planned dinner per user. Only matches a plan whose week
+// actually covers the user's local today (week_start <= today <= week_start + 6).
 // `localWeekdayByUser` uses the JS convention (0=Sunday…6=Saturday) but
 // plan_days.day_of_week uses 0=Monday…6=Sunday, so we convert.
-async function buildTonightMealByUser(
+async function buildTonightPlanByUser(
   supabase: SupabaseAdmin,
   userIds: string[],
   localWeekdayByUser: Map<string, number>,
+  localDateByUser: Map<string, string>,
   now: Date
-): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
+): Promise<Record<string, TonightPlan>> {
+  const out: Record<string, TonightPlan> = {};
   if (!userIds.length) return out;
 
   const { data: households } = await supabase
@@ -532,43 +657,61 @@ async function buildTonightMealByUser(
     .order("week_start", { ascending: false });
   if (!plans?.length) return out;
 
-  // Most recent plan per household.
-  const latestPlanByHh = new Map<string, string>();
+  // Group plans per household so we can match the exact week covering today.
+  const plansByHh = new Map<string, Array<{ id: string; week_start: string }>>();
   for (const p of plans) {
     const hid = p.household_id as string;
-    if (!latestPlanByHh.has(hid)) latestPlanByHh.set(hid, p.id as string);
+    const arr = plansByHh.get(hid) ?? [];
+    arr.push({ id: p.id as string, week_start: p.week_start as string });
+    plansByHh.set(hid, arr);
   }
-  const planIds = Array.from(latestPlanByHh.values());
+
+  const activePlanIdByUser = new Map<string, string>();
+  for (const uid of userIds) {
+    const hid = hhByUser.get(uid);
+    const todayKey = localDateByUser.get(uid);
+    if (!hid || !todayKey) continue;
+    const hhPlans = plansByHh.get(hid) ?? [];
+    const matching = hhPlans.find(
+      (p) => p.week_start <= todayKey && todayKey <= addDaysToDateKey(p.week_start, 6)
+    );
+    if (matching) activePlanIdByUser.set(uid, matching.id);
+  }
+
+  const planIds = Array.from(new Set(activePlanIdByUser.values()));
   if (!planIds.length) return out;
 
   const { data: days } = await supabase
     .from("plan_days")
-    .select("plan_id, day_of_week, meal_name, meal_mode")
+    .select("plan_id, day_of_week, meal_name, meal_mode, prep_time_minutes")
     .in("plan_id", planIds);
   if (!days?.length) return out;
 
-  // index: plan_id + day_of_week → meal_name
   const mealKey = (planId: string, dow: number) => `${planId}:${dow}`;
-  const mealMap = new Map<string, string>();
+  const planDayMap = new Map<string, TonightPlan>();
   for (const d of days) {
-    const name = (d.meal_name as string | null)?.trim();
     const mode = (d.meal_mode as string | null) ?? "cook";
-    if (!name) continue;
-    if (mode === "skip") continue; // no dinner planned
-    mealMap.set(mealKey(d.plan_id as string, d.day_of_week as number), name);
+    if (mode === "skip") continue;
+    const name = (d.meal_name as string | null)?.trim() || null;
+    if (!name && mode !== "takeout" && mode !== "dine_out" && mode !== "leftovers") {
+      continue;
+    }
+    planDayMap.set(mealKey(d.plan_id as string, d.day_of_week as number), {
+      mealName: name,
+      mealMode: mode,
+      prepTimeMinutes: (d.prep_time_minutes as number | null) ?? null,
+    });
   }
 
   for (const uid of userIds) {
-    const hid = hhByUser.get(uid);
-    if (!hid) continue;
-    const planId = latestPlanByHh.get(hid);
+    const planId = activePlanIdByUser.get(uid);
     if (!planId) continue;
     const jsWeekday = localWeekdayByUser.get(uid);
     if (jsWeekday === undefined) continue;
     // JS: 0=Sun…6=Sat → plan: 0=Mon…6=Sun
     const planDow = (jsWeekday + 6) % 7;
-    const meal = mealMap.get(mealKey(planId, planDow));
-    if (meal) out[uid] = meal;
+    const entry = planDayMap.get(mealKey(planId, planDow));
+    if (entry) out[uid] = entry;
   }
   return out;
 }
@@ -579,9 +722,10 @@ async function buildTonightMealByUser(
 async function buildStreakByUser(
   supabase: SupabaseAdmin,
   userIds: string[],
-  byUser: Record<string, { tz: string }>
-): Promise<Record<string, { current: number; loggedToday: boolean; brokenRecently: boolean }>> {
-  const out: Record<string, { current: number; loggedToday: boolean; brokenRecently: boolean }> = {};
+  byUser: Record<string, { tz: string }>,
+  localDateByUser: Map<string, string>
+): Promise<Record<string, StreakSnapshot>> {
+  const out: Record<string, StreakSnapshot> = {};
   if (!userIds.length) return out;
 
   const { data: households } = await supabase
@@ -602,21 +746,6 @@ async function buildStreakByUser(
     .gte("created_at", since.toISOString());
   if (!checkins?.length) return out;
 
-  const localDayKey = (iso: string, tz: string): string => {
-    try {
-      return new Intl.DateTimeFormat("en-CA", {
-        timeZone: tz,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date(iso));
-    } catch {
-      return new Date(iso).toISOString().slice(0, 10);
-    }
-  };
-  const daysBetween = (a: string, b: string) =>
-    Math.round((new Date(a + "T00:00:00Z").getTime() - new Date(b + "T00:00:00Z").getTime()) / 86_400_000);
-
   const byHousehold = new Map<string, { created_at: string; plan_date: string | null }[]>();
   for (const c of checkins) {
     const hid = c.household_id as string;
@@ -630,44 +759,13 @@ async function buildStreakByUser(
     if (!hid) continue;
     const tz = byUser[uid]?.tz || "UTC";
     const rows = byHousehold.get(hid) ?? [];
-    const todayKey = localDayKey(new Date().toISOString(), tz);
-    const keys = [
-      ...new Set(rows.map((r) => (r.plan_date && /^\d{4}-\d{2}-\d{2}$/.test(r.plan_date) ? r.plan_date : localDayKey(r.created_at, tz)))),
-    ]
-      .filter((k) => k <= todayKey)
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    if (!keys.length) {
-      out[uid] = { current: 0, loggedToday: false, brokenRecently: false };
-      continue;
-    }
-    let freezes = 2;
-    let current = 1;
-    let loggedSinceEarn = 1;
-    for (let i = 1; i < keys.length; i++) {
-      const missed = daysBetween(keys[i], keys[i - 1]) - 1;
-      if (missed === 0) {
-        current += 1;
-      } else if (missed > 0 && missed <= freezes) {
-        freezes -= missed;
-        current += 1;
-      } else {
-        current = 1;
-      }
-      loggedSinceEarn += 1;
-      if (loggedSinceEarn >= 7) {
-        loggedSinceEarn -= 7;
-        freezes = Math.min(2, freezes + 1);
-      }
-    }
-    const lastLogged = keys[keys.length - 1];
-    const diffTail = daysBetween(todayKey, lastLogged);
-    const loggedToday = diffTail === 0;
-    const missedTail = Math.max(0, diffTail - 1);
-    if (!loggedToday && missedTail > freezes) {
-      out[uid] = { current: 0, loggedToday: false, brokenRecently: diffTail <= 10 };
-      continue;
-    }
-    out[uid] = { current, loggedToday, brokenRecently: false };
+    const todayKey = localDateByUser.get(uid) ?? localDateKeyForIso(new Date().toISOString(), tz);
+    const dateKeys = rows.map((r) =>
+      r.plan_date && /^\d{4}-\d{2}-\d{2}$/.test(r.plan_date)
+        ? r.plan_date
+        : localDateKeyForIso(r.created_at, tz)
+    );
+    out[uid] = computeStreakSnapshot(dateKeys, todayKey);
   }
   return out;
 }
