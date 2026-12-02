@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, ChefHat } from "lucide-react";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
 const FinalCTA = () => {
   const { fadeUp, viewport, initialState } = useScrollReveal();
@@ -30,8 +31,8 @@ const FinalCTA = () => {
             Tell us about your week and let the system plan dinner around it.
           </p>
           <Button size="lg" className="w-full sm:w-auto max-w-full px-6 sm:px-10 h-14 rounded-xl text-base sm:text-lg whitespace-normal" asChild>
-            <Link to="/signup" className="inline-flex items-center justify-center gap-2 text-center">
-              Plan my first week <ArrowRight className="w-5 h-5 shrink-0" />
+            <Link to={PRIMARY_CTA_HREF} className="inline-flex items-center justify-center gap-2 text-center">
+              {PRIMARY_CTA_LABEL} <ArrowRight className="w-5 h-5 shrink-0" />
             </Link>
           </Button>
 

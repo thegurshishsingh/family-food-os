@@ -61,7 +61,7 @@ async function writeEmailLog(
 async function sendStudyEmail(
   supabase: any,
   entry: {
-    templateName: "study-signup-confirmation" | "study-signup-admin-alert";
+    templateName: "study-signup-confirmation" | "study-waitlist-confirmation" | "study-signup-admin-alert";
     recipientEmail: string;
     idempotencyKey: string;
     templateData: Record<string, unknown>;
@@ -224,7 +224,7 @@ Deno.serve(async (req) => {
         current_planning_tool: cleanPlanningTool,
         consent: true,
       })
-      .select("id, created_at")
+      .select("id, created_at, status")
       .single();
 
     if (error) {
@@ -252,6 +252,20 @@ Deno.serve(async (req) => {
       );
     }
 
+    const status = inserted?.status === "waitlist" ? "waitlist" : "joined";
+
+    // Link an existing account by normalized email. New accounts are linked by
+    // the auth-user trigger, including Google and Apple sign-in.
+    if (status === "joined") {
+      const { error: linkError } = await supabase.rpc(
+        "link_existing_study_signup",
+        { p_email: normalizedEmail },
+      );
+      if (linkError) {
+        console.error("study account link failed:", linkError.message);
+      }
+    }
+
     // Send both emails without allowing an email failure to fail the signup.
     const signedUpAt = inserted?.created_at
       ? new Date(inserted.created_at).toUTCString()
@@ -260,7 +274,9 @@ Deno.serve(async (req) => {
 
     const emailJobs = await Promise.allSettled([
       sendStudyEmail(supabase, {
-        templateName: "study-signup-confirmation",
+        templateName: status === "waitlist"
+          ? "study-waitlist-confirmation"
+          : "study-signup-confirmation",
         recipientEmail: normalizedEmail,
         idempotencyKey: `study-confirm-${signupId}`,
         templateData: { name: cleanName },
@@ -276,6 +292,7 @@ Deno.serve(async (req) => {
           householdType: cleanHousehold,
           currentPlanningTool: cleanPlanningTool,
           signedUpAt,
+          status,
         },
       }),
     ]);
@@ -287,7 +304,7 @@ Deno.serve(async (req) => {
       }
     });
 
-    return new Response(JSON.stringify({ ok: true }), {
+    return new Response(JSON.stringify({ ok: true, status }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

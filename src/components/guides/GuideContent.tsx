@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShowcaseStage } from "@/components/landing/primitives";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PUBLIC_SIGNUP_OPEN } from "@/config/launch";
 import {
   WeeklyPlanScreen,
   GroceryScreen,
@@ -390,8 +391,11 @@ const GuideContent = ({ blocks, tone = "sage" }: { blocks: Block[]; tone?: Tone 
             );
           }
           case "cta": {
-            const label = block.buttonLabel ?? "Start your first week — free";
-            const href = block.buttonHref ?? "/signup";
+            const defaultLabel = block.buttonLabel ?? "Start your first week — free";
+            const defaultHref = block.buttonHref ?? "/signup";
+            const isSignupCta = defaultHref === "/signup";
+            const label = !PUBLIC_SIGNUP_OPEN && isSignupCta ? PRIMARY_CTA_LABEL : defaultLabel;
+            const href = !PUBLIC_SIGNUP_OPEN && isSignupCta ? PRIMARY_CTA_HREF : defaultHref;
             return (
               <div
                 key={i}

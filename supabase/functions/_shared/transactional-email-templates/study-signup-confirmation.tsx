@@ -3,13 +3,13 @@
 import * as React from 'npm:react@18.3.1'
 import {
   Body,
+  Button,
   Container,
   Head,
   Heading,
   Hr,
   Html,
   Img,
-  Link,
   Preview,
   Section,
   Text,
@@ -42,14 +42,15 @@ const StudySignupConfirmationEmail = ({ name }: StudySignupConfirmationProps) =>
             household is part of it.
           </Text>
           <Text style={text}>
-            <strong>What happens next:</strong> We'll email you within a day with your link to
-            create your account at{' '}
-            <Link href="https://www.familyfoodos.com" style={link}>
-              familyfoodos.com
-            </Link>{' '}
-            using this same email address. From there, you'll plan one real week, tap through a
-            quick dinner check-in each night, and answer a few short questions at the end.
+            <strong>What happens next:</strong> Create your account, then plan one real week, tap
+            through a quick dinner check-in each night, and answer a few short questions at the end.
           </Text>
+          <Section style={buttonSection}>
+            <Button href="https://www.familyfoodos.com/signup?study=1" style={button}>
+              Create my account
+            </Button>
+          </Section>
+          <Text style={text}>Use this same email address when you sign up.</Text>
           <Text style={text}>
             As a reminder, taking part in the study is completely free — study families use Family
             Food OS free and are never charged.
@@ -89,6 +90,16 @@ const h1 = {
   lineHeight: '1.2',
 }
 const text = { fontSize: '15px', color: '#5b5b54', lineHeight: '1.6', margin: '0 0 16px' }
-const link = { color: '#477359', textDecoration: 'underline', fontWeight: '600' as const }
+const buttonSection = { margin: '4px 0 16px' }
+const button = {
+  backgroundColor: '#477359',
+  color: '#ffffff',
+  fontSize: '14px',
+  fontWeight: '600' as const,
+  textDecoration: 'none',
+  borderRadius: '10px',
+  padding: '12px 20px',
+  display: 'inline-block',
+}
 const hr = { borderColor: '#e8e4dc', margin: '28px 0 20px' }
 const signature = { fontSize: '15px', color: '#1f1f1c', lineHeight: '1.6', margin: '0' }

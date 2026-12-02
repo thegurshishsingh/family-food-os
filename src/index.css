@@ -73,9 +73,9 @@
      * Hero top padding must remain >= --header-height. */
     --header-height: 4rem;                /* 64px nav bar */
     --header-btn-height: 2.25rem;         /* 36px (h-9) */
-    --header-cta-w-xxs: 11rem;             /* 96px  — <390px ("Start") */
-    --header-cta-w-xs: 11rem;           /* 132px — ≥390px ("Start free") */
-    --header-cta-w-md: 12rem;           /* 148px — ≥768px */
+    --header-cta-w-xxs: 12.5rem;        /* 200px — <390px */
+    --header-cta-w-xs: 12.5rem;         /* 200px — ≥390px */
+    --header-cta-w-md: 13rem;           /* 208px — ≥768px */
     --header-login-min: 2.75rem;          /* 44px  — min tap target */
     --header-login-max-xs: 5.5rem;        /* 88px  */
     --header-login-max-md: 7.5rem;        /* 120px */

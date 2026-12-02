@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -9,6 +9,8 @@ import GuidesFooter from "@/components/guides/GuidesFooter";
 import StudySignupForm from "@/components/StudySignupForm";
 import { OG_IMAGE, SITE_URL } from "@/content/guides";
 import coverPhoto from "@/assets/real-week-cover.webp.asset.json";
+import { supabase } from "@/integrations/supabase/client";
+import { PUBLIC_LAUNCH_DATE, STUDY_CAPACITY } from "@/config/launch";
 
 const STUDY_OG_IMAGE = "https://www.familyfoodos.com/og-share-v2.png";
 
@@ -71,6 +73,7 @@ const headingClass = "font-sans font-bold tracking-tight text-foreground";
 const TheRealWeekProject = () => {
   const [searchParams] = useSearchParams();
   const location = useLocation();
+  const [isFull, setIsFull] = useState(false);
   const canonical = `${SITE_URL}/real-week-project`;
 
   const rawFrom = searchParams.get("from")?.toLowerCase();
@@ -85,6 +88,28 @@ const TheRealWeekProject = () => {
       }
     }
   }, [location.hash]);
+
+  useEffect(() => {
+    let active = true;
+    supabase.rpc("get_study_signup_status").then(({ data }) => {
+      const status = data as { is_full?: boolean } | null;
+      if (active && typeof status?.is_full === "boolean") setIsFull(status.is_full);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSignupStatus = (status: "joined" | "waitlist") => {
+    if (status === "waitlist") {
+      setIsFull(true);
+      return;
+    }
+    supabase.rpc("get_study_signup_status").then(({ data }) => {
+      const status = data as { is_full?: boolean } | null;
+      if (typeof status?.is_full === "boolean") setIsFull(status.is_full);
+    });
+  };
 
   const articleSchema = {
     "@context": "https://schema.org",
@@ -178,7 +203,7 @@ const TheRealWeekProject = () => {
                     asChild
                   >
                     <a href="#join">
-                      Join the study <ArrowRight className="ml-2 h-4 w-4" />
+                      {isFull ? "Join the waitlist" : "Join the study"} <ArrowRight className="ml-2 h-4 w-4" />
                     </a>
                   </Button>
                   <span className="text-center text-sm text-muted-foreground sm:text-left">Free · 7 days · 3 minutes a day</span>
@@ -210,7 +235,7 @@ const TheRealWeekProject = () => {
                 {/* Cohort note */}
                 <div className="mt-6 flex max-w-md items-center gap-3 sm:mt-5">
                   <p className="text-sm leading-snug text-muted-foreground">
-                    We're starting with 15 families so every household gets a real report.
+                    We're starting with {STUDY_CAPACITY} families so every household gets a real report.
                   </p>
                 </div>
               </div>
@@ -362,7 +387,7 @@ const TheRealWeekProject = () => {
                 asChild
               >
                 <a href="#join">
-                  Join the study <ArrowRight className="ml-2 h-4 w-4" />
+                  {isFull ? "Join the waitlist" : "Join the study"} <ArrowRight className="ml-2 h-4 w-4" />
                 </a>
               </Button>
             </div>
@@ -400,19 +425,23 @@ const TheRealWeekProject = () => {
           <div className="container mx-auto max-w-6xl">
             <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-12">
               <div>
-                <p className={`${eyebrow} text-primary`}>Join the study</p>
+                <p className={`${eyebrow} text-primary`}>{isFull ? "Join the waitlist" : "Join the study"}</p>
                 <h2 className={`mt-3 text-3xl sm:text-4xl md:text-5xl ${headingClass}`}>
-                  Help us study the real week.
+                  {isFull ? "The founding group is full." : "Help us study the real week."}
                 </h2>
                 <p className="mt-5 max-w-md text-lg leading-relaxed text-muted-foreground">
-                  We're starting with 15 families so every household gets a real report. Add your
-                  household below and we'll email you a confirmation right away — study families use Family Food
-                  OS free and are never charged.
+                  {isFull
+                    ? `The founding group is full. Leave your email and we'll tell you the moment we open on ${PUBLIC_LAUNCH_DATE}.`
+                    : `We're starting with ${STUDY_CAPACITY} families so every household gets a real report. Add your household below and we'll email you a confirmation right away — study families use Family Food OS free and are never charged.`}
                 </p>
               </div>
 
               <div className="lg:pl-6">
-                <StudySignupForm initialPlanningTool={initialPlanningTool} />
+                <StudySignupForm
+                  initialPlanningTool={initialPlanningTool}
+                  isFull={isFull}
+                  onStatusChange={handleSignupStatus}
+                />
               </div>
             </div>
           </div>

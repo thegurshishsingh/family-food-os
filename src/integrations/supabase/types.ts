@@ -19,21 +19,22 @@ export type Database = {
           created_at: string
           event_name: string
           id: string
-          properties: Json
+          properties: NonNullable<Json>
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_name: string
           id?: string
-          properties?: Json
+          properties?: NonNullable<Json>
           user_id: string
         }
         Update: {
           created_at?: string
           event_name?: string
           id?: string
-          properties?: Json
+          properties?: NonNullable<Json>
           user_id?: string
         }
         Relationships: []
@@ -44,21 +45,22 @@ export type Database = {
           household_id: string
           id: string
           plan_count: number
-          recommendations: Json
+          recommendations: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           household_id: string
           id?: string
           plan_count?: number
-          recommendations?: Json
+          recommendations?: NonNullable<Json>
         }
         Update: {
           created_at?: string
           household_id?: string
           id?: string
           plan_count?: number
-          recommendations?: Json
+          recommendations?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -81,6 +83,7 @@ export type Database = {
           status: string
           template_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -113,6 +116,7 @@ export type Database = {
           transactional_email_ttl_minutes: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_email_ttl_minutes?: number
           batch_size?: number
@@ -141,6 +145,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -167,6 +172,7 @@ export type Database = {
           plan_day_id: string
           tags: string[]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           effort_level?: string | null
@@ -213,6 +219,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active_token?: string | null
           active_until?: string | null
@@ -247,6 +254,7 @@ export type Database = {
           quantity: string | null
           source: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -298,6 +306,7 @@ export type Database = {
           updated_at: string
           weekly_grocery_budget: number | null
         }
+        ComputedFields: never
         Insert: {
           allergies?: string[] | null
           cooking_time_tolerance?: string | null
@@ -355,6 +364,7 @@ export type Database = {
           owner_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           child_age_bands?: string[] | null
           created_at?: string
@@ -387,6 +397,7 @@ export type Database = {
           notes: string | null
           plan_day_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           feedback: Database["public"]["Enums"]["feedback_type"]
@@ -447,6 +458,7 @@ export type Database = {
           updated_at: string
           was_swapped: boolean
         }
+        ComputedFields: never
         Insert: {
           calories?: number | null
           carbs_g?: number | null
@@ -513,9 +525,11 @@ export type Database = {
           home_screen_setup_dismissed: boolean
           home_screen_setup_dismissed_at: string | null
           id: string
+          is_study_family: boolean
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -523,6 +537,7 @@ export type Database = {
           home_screen_setup_dismissed?: boolean
           home_screen_setup_dismissed_at?: string | null
           id?: string
+          is_study_family?: boolean
           updated_at?: string
           user_id: string
         }
@@ -533,6 +548,7 @@ export type Database = {
           home_screen_setup_dismissed?: boolean
           home_screen_setup_dismissed_at?: string | null
           id?: string
+          is_study_family?: boolean
           updated_at?: string
           user_id?: string
         }
@@ -546,17 +562,18 @@ export type Database = {
           endpoint_host: string | null
           event_id: string
           event_type: string
-          household_context: Json
+          household_context: NonNullable<Json>
           id: string
           local_hour: number | null
           local_minute: number | null
-          metadata: Json
+          metadata: NonNullable<Json>
           occurred_at: string
           platform: string | null
           subscription_id: string | null
           user_id: string
           weekday: number | null
         }
+        ComputedFields: never
         Insert: {
           app_version?: string | null
           category: string
@@ -564,11 +581,11 @@ export type Database = {
           endpoint_host?: string | null
           event_id: string
           event_type: string
-          household_context?: Json
+          household_context?: NonNullable<Json>
           id?: string
           local_hour?: number | null
           local_minute?: number | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurred_at?: string
           platform?: string | null
           subscription_id?: string | null
@@ -582,11 +599,11 @@ export type Database = {
           endpoint_host?: string | null
           event_id?: string
           event_type?: string
-          household_context?: Json
+          household_context?: NonNullable<Json>
           id?: string
           local_hour?: number | null
           local_minute?: number | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurred_at?: string
           platform?: string | null
           subscription_id?: string | null
@@ -618,6 +635,7 @@ export type Database = {
           weekly_plan_ready_days: number[]
           weekly_plan_ready_time: string
         }
+        ComputedFields: never
         Insert: {
           app_version?: string | null
           auth: string
@@ -674,6 +692,7 @@ export type Database = {
           meal_description: string | null
           meal_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           frequency?: string
@@ -712,6 +731,7 @@ export type Database = {
           notes: string | null
           restaurant_name: string | null
         }
+        ComputedFields: never
         Insert: {
           avg_cost?: number | null
           created_at?: string
@@ -749,7 +769,10 @@ export type Database = {
           household_type: string | null
           id: string
           name: string | null
+          status: string
+          user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           consent?: boolean
           created_at?: string
@@ -758,6 +781,8 @@ export type Database = {
           household_type?: string | null
           id?: string
           name?: string | null
+          status?: string
+          user_id?: string | null
         }
         Update: {
           consent?: boolean
@@ -767,6 +792,8 @@ export type Database = {
           household_type?: string | null
           id?: string
           name?: string | null
+          status?: string
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -778,6 +805,7 @@ export type Database = {
           metadata: Json | null
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -800,6 +828,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -829,6 +858,7 @@ export type Database = {
           updated_at: string
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           budget_week?: boolean | null
           chaotic_week?: boolean | null
@@ -882,6 +912,7 @@ export type Database = {
           updated_at: string
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           context_id?: string | null
           created_at?: string
@@ -926,6 +957,26 @@ export type Database = {
     Functions: {
       ffos_acquire_ai: { Args: { p_operation: string }; Returns: Json }
       ffos_release_ai: { Args: { p_token: string }; Returns: undefined }
+      get_admin_study_signups: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_created: boolean
+          consent: boolean
+          created_at: string
+          current_planning_tool: string
+          email: string
+          has_first_plan: boolean
+          household_type: string
+          id: string
+          name: string
+          status: string
+          user_id: string
+        }[]
+      }
+      get_study_signup_status: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -933,6 +984,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      link_existing_study_signup: { Args: { p_email: string }; Returns: string }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

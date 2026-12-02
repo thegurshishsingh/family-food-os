@@ -22,6 +22,7 @@ import FamilyVoices from "@/components/landing/FamilyVoices";
 import FinalCTA from "@/components/landing/FinalCTA";
 import { motion } from "framer-motion";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
 const Landing = () => {
   const { fadeUp, viewport, initialState } = useScrollReveal();
@@ -153,7 +154,7 @@ const Landing = () => {
                   <Link to="/guides" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Guides</Link>
                   <Link to="/real-week-project" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">The Real Week Project</Link>
                   <Link to="/switching" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Switching from Mealime or Ollie?</Link>
-                  <Link to="/signup" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Plan my first week</Link>
+                  <Link to={PRIMARY_CTA_HREF} className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">{PRIMARY_CTA_LABEL}</Link>
                 </div>
                 <div className="space-y-2">
                   <p className="font-semibold text-primary-foreground text-xs uppercase tracking-wider mb-3">Support</p>

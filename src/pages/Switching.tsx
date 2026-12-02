@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import LandingHeader from "@/components/landing/LandingHeader";
 import GuidesFooter from "@/components/guides/GuidesFooter";
 import { OG_IMAGE, SITE_URL } from "@/content/guides";
+import { PRIMARY_CTA_LABEL, PUBLIC_SIGNUP_OPEN } from "@/config/launch";
 
 const eyebrow = "text-xs font-semibold uppercase tracking-[0.18em]";
 const headingClass = "font-sans font-bold tracking-tight text-foreground";
@@ -158,7 +159,7 @@ const Switching = () => {
                 asChild
               >
                 <Link to={studyHref}>
-                  Join The Real Week Project, free <ArrowRight className="ml-2 h-4 w-4" />
+                  {PUBLIC_SIGNUP_OPEN ? "Join The Real Week Project, free" : PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
             </div>

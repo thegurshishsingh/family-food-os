@@ -24,6 +24,10 @@ type Signup = {
   current_planning_tool: string | null;
   consent: boolean;
   created_at: string;
+  status: string;
+  user_id: string | null;
+  account_created: boolean;
+  has_first_plan: boolean;
 };
 
 const StudySignupsAdmin = () => {
@@ -34,14 +38,11 @@ const StudySignupsAdmin = () => {
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("study_signups")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const { data, error } = await supabase.rpc("get_admin_study_signups");
     if (error) {
       toast.error("Could not load signups");
     } else {
-      setSignups((data as Signup[]) ?? []);
+      setSignups(data ?? []);
     }
     setLoading(false);
   };
@@ -67,6 +68,9 @@ const StudySignupsAdmin = () => {
       "Household size",
       "Currently uses",
       "Consent",
+      "Status",
+      "Account created",
+      "First plan created",
       "Submitted at",
     ];
     const rows = signups.map((s) => [
@@ -75,6 +79,9 @@ const StudySignupsAdmin = () => {
       s.household_type ?? "",
       s.current_planning_tool ?? "",
       s.consent ? "Yes" : "No",
+      s.status,
+      s.account_created ? "Yes" : "No",
+      s.has_first_plan ? "Yes" : "No",
       new Date(s.created_at).toISOString(),
     ]);
     const csv = [header, ...rows]
@@ -103,23 +110,23 @@ const StudySignupsAdmin = () => {
   return (
     <div className="min-h-screen bg-background">
       <Helmet>
-        <title>Study Signups | Admin</title>
+        <title>Study signups | Admin</title>
         <meta name="robots" content="noindex, nofollow" />
       </Helmet>
 
-      <main className="container mx-auto max-w-5xl px-4 py-12">
+      <main className="container mx-auto max-w-7xl px-4 py-12">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground">
-              Study Signups
+              Study signups
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               The Real Week Project — {signups.length} submission{signups.length === 1 ? "" : "s"}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" asChild>
-              <Link to="/admin/analytics">Engagement Analytics</Link>
+              <Link to="/admin/analytics">Engagement analytics</Link>
             </Button>
             <Button variant="outline" asChild>
               <Link to="/real-week-project">Back to project</Link>
@@ -140,7 +147,7 @@ const StudySignupsAdmin = () => {
             <p className="mt-4 text-sm text-muted-foreground">No signups yet.</p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-border/60 bg-card/50">
+          <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card/50">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -148,7 +155,9 @@ const StudySignupsAdmin = () => {
                   <TableHead>Email</TableHead>
                   <TableHead>Household size</TableHead>
                   <TableHead>Currently uses</TableHead>
-                  <TableHead>Consent</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Account created</TableHead>
+                  <TableHead>First plan</TableHead>
                   <TableHead>Submitted</TableHead>
                   <TableHead className="w-12" />
                 </TableRow>
@@ -164,8 +173,12 @@ const StudySignupsAdmin = () => {
                     <TableCell className="text-muted-foreground">
                       {s.current_planning_tool ?? "—"}
                     </TableCell>
+                    <TableCell className="capitalize text-muted-foreground">{s.status}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {s.consent ? "Yes" : "No"}
+                      {s.account_created ? "Yes" : "No"}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {s.has_first_plan ? "Yes" : "No"}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {new Date(s.created_at).toLocaleString()}

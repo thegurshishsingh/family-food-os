@@ -1,10 +1,7 @@
-# Polish batch
-- [x] Landing CTA consistency, badge removal, footer cleanup, contrast and solid FinalCTA styling (1–5).
-- [x] Study wording and CTA consistency (6–7).
-- [x] App sentence case, compact phone search, micro-labels, check-in icons and score-link layout (8–12).
-- [x] Investigate existing nutrition, preserve stored per-serving values, regression tests (13).
-- [x] Verify mobile/desktop and summarize changed files and any limitations (planner controls checked in isolation; available signed-in account has no household).
-
-# Share card v2
-- [x] Render and inspect the unchanged card design with a realistic iPhone at 2x resolution.
-- [x] Update site and study preview URLs, retain the original image, and show the finished card.
+# Continuous study flow and launch gate
+- [x] Add protected study-family flags, account links, joined/waitlist status, atomic 15-family cap, and admin reporting data.
+- [ ] Connect joined signups to prefilled study account creation and waitlist success states.
+- [ ] Add study confirmation and waitlist emails, plus admin status alerts.
+- [ ] Gate public signup until December 18 and switch all public primary buttons to the founding study.
+- [ ] Show account, first-plan, and status fields in admin and CSV.
+- [ ] Test joined account linking, closed/public signup modes, 16th-signup waitlist behavior, responsive UI, and remove all test data.

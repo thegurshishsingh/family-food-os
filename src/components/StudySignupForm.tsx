@@ -16,6 +16,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import {
+  PUBLIC_LAUNCH_DATE,
+  STUDY_MODE_KEY,
+  STUDY_SIGNUP_EMAIL_KEY,
+} from "@/config/launch";
 
 const HOUSEHOLD_SIZES = [
   "Just me",
@@ -35,10 +40,9 @@ const PLANNING_TOOLS = [
   "Other",
 ];
 
-// Spam-protection tuning
 const COOLDOWN_KEY = "rwp_signup_last_submit";
-const COOLDOWN_MS = 60 * 1000; // one submission per minute per browser
-const MIN_FILL_MS = 2500; // forms completed faster than this are likely bots
+const COOLDOWN_MS = 60 * 1000;
+const MIN_FILL_MS = 2500;
 
 const signupSchema = z.object({
   name: z.string().trim().max(120, "Name must be under 120 characters").optional(),
@@ -55,11 +59,19 @@ const signupSchema = z.object({
   }),
 });
 
+type StudyStatus = "joined" | "waitlist";
+
 interface StudySignupFormProps {
   initialPlanningTool?: string;
+  isFull?: boolean;
+  onStatusChange?: (status: StudyStatus) => void;
 }
 
-const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
+const StudySignupForm = ({
+  initialPlanningTool,
+  isFull = false,
+  onStatusChange,
+}: StudySignupFormProps) => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [householdSize, setHouseholdSize] = useState<string>("");
@@ -68,34 +80,30 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
   );
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(false);
+  const [resultStatus, setResultStatus] = useState<StudyStatus | null>(null);
 
   useEffect(() => {
     if (initialPlanningTool && PLANNING_TOOLS.includes(initialPlanningTool)) {
       setCurrentPlanningTool((prev) => prev || initialPlanningTool);
     }
   }, [initialPlanningTool]);
-  // Honeypot: real users never fill this hidden field
+
   const [honeypot, setHoneypot] = useState("");
-  // Timing trap: when the form was first rendered
   const mountedAt = useRef<number>(Date.now());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Honeypot tripped — silently pretend success so bots don't learn.
     if (honeypot.trim() !== "") {
-      setDone(true);
+      setResultStatus(isFull ? "waitlist" : "joined");
       return;
     }
 
-    // Timing trap — submitted implausibly fast.
     if (Date.now() - mountedAt.current < MIN_FILL_MS) {
       toast.error("That was a little too fast — please try again.");
       return;
     }
 
-    // Client-side cooldown to curb rapid repeat submissions.
     const last = Number(localStorage.getItem(COOLDOWN_KEY) || 0);
     if (last && Date.now() - last < COOLDOWN_MS) {
       const secs = Math.ceil((COOLDOWN_MS - (Date.now() - last)) / 1000);
@@ -128,21 +136,30 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
     });
     setSubmitting(false);
 
-    const errorPayload = (data as { error?: string } | null)?.error;
-    if (error || errorPayload) {
-      if (errorPayload === "rate_limited") {
+    const response = data as { error?: string; status?: StudyStatus } | null;
+    if (error || response?.error || !response?.status) {
+      if (response?.error === "rate_limited") {
         toast.error("This email was used recently. Please try again later.");
       } else {
         toast.error("Something went wrong. Please try again.");
       }
       return;
     }
+
+    const status = response.status;
     localStorage.setItem(COOLDOWN_KEY, String(Date.now()));
-    setDone(true);
-    toast.success("You're in — thank you for joining the study!");
+    if (status === "joined") {
+      sessionStorage.setItem(STUDY_SIGNUP_EMAIL_KEY, result.data.email);
+      sessionStorage.setItem(STUDY_MODE_KEY, "1");
+      toast.success("Your study spot is saved. Create your account next.");
+    } else {
+      toast.success(`You're on the list. We'll email you on ${PUBLIC_LAUNCH_DATE}.`);
+    }
+    onStatusChange?.(status);
+    setResultStatus(status);
   };
 
-  if (done) {
+  if (resultStatus === "joined") {
     return (
       <motion.div
         initial={{ opacity: 0, y: 10 }}
@@ -151,12 +168,31 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
       >
         <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
         <h3 className="mt-4 font-sans text-xl font-bold tracking-tight text-foreground">
-          You're on the list
+          You're in. Now create your account.
         </h3>
         <p className="mt-2 text-sm text-muted-foreground">
-          Thanks for joining The Real Week Project. We'll email you a confirmation right away with your link to
-          get started — it's completely free.
+          Use the same email so we can link your study spot.
         </p>
+        <Button size="lg" className="mt-6 h-12 w-full rounded-full" asChild>
+          <Link to="/signup?study=1">
+            Create my account <ArrowRight className="ml-2 h-4 w-4" />
+          </Link>
+        </Button>
+      </motion.div>
+    );
+  }
+
+  if (resultStatus === "waitlist") {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="rounded-3xl border border-border/60 bg-card p-6 text-center shadow-sm sm:p-8"
+      >
+        <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
+        <h3 className="mt-4 font-sans text-xl font-bold tracking-tight text-foreground">
+          You're on the list. We'll email you on {PUBLIC_LAUNCH_DATE}.
+        </h3>
       </motion.div>
     );
   }
@@ -166,7 +202,6 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
       onSubmit={handleSubmit}
       className="relative rounded-3xl border border-border/60 bg-card p-5 text-left shadow-sm sm:p-7 md:p-8"
     >
-      {/* Honeypot field — hidden from real users, only bots fill it */}
       <div className="absolute left-[-9999px] top-auto h-0 w-0 overflow-hidden" aria-hidden="true">
         <label htmlFor="rwp-website">Leave this field empty</label>
         <input
@@ -181,6 +216,12 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
       </div>
 
       <div className="space-y-6">
+        {isFull && (
+          <p className="rounded-2xl bg-secondary/60 p-4 text-sm leading-relaxed text-foreground">
+            The founding group is full. Leave your email and we'll tell you the moment we open on {PUBLIC_LAUNCH_DATE}.
+          </p>
+        )}
+
         <div className="space-y-2">
           <Label htmlFor="study-name" className="text-sm font-semibold text-foreground">
             Your name
@@ -261,7 +302,7 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
           />
           <Label
             htmlFor="study-consent"
-            className="text-sm font-normal leading-relaxed text-muted-foreground cursor-pointer"
+            className="cursor-pointer text-sm font-normal leading-relaxed text-muted-foreground"
           >
             I agree to take part in The Real Week Project and for Family Food OS to use my answers
             and check-ins to improve the product. See our{" "}
@@ -284,7 +325,8 @@ const StudySignupForm = ({ initialPlanningTool }: StudySignupFormProps) => {
             </>
           ) : (
             <>
-              Join the study <ArrowRight className="ml-2 h-4 w-4" />
+              {isFull ? "Join the waitlist" : "Join the study"}
+              <ArrowRight className="ml-2 h-4 w-4" />
             </>
           )}
         </Button>

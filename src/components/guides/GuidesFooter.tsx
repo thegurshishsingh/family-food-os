@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import Logo from "@/components/Logo";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
 /** Compact footer shared across the Guides resource library + articles. */
 const GuidesFooter = () => (
@@ -49,8 +50,8 @@ const GuidesFooter = () => (
             <Link to="/" className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
               How it works
             </Link>
-            <Link to="/signup" className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
-              Plan my first week
+            <Link to={PRIMARY_CTA_HREF} className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
+              {PRIMARY_CTA_LABEL}
             </Link>
             <Link to="/switching" className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline">
               Switching from Mealime or Ollie?

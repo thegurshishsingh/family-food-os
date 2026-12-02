@@ -25,6 +25,7 @@ interface StudySignupAdminAlertProps {
   householdType?: string | null
   currentPlanningTool?: string | null
   signedUpAt?: string
+  status?: 'joined' | 'waitlist'
 }
 
 const StudySignupAdminAlertEmail = ({
@@ -33,15 +34,17 @@ const StudySignupAdminAlertEmail = ({
   householdType,
   currentPlanningTool,
   signedUpAt,
+  status = 'joined',
 }: StudySignupAdminAlertProps) => (
   <Html lang="en" dir="ltr">
     <Head />
     <Preview>New Real Week Project signup: {email || 'new household'}</Preview>
     <Body style={main}>
       <Container style={container}>
-        <Heading style={h1}>New study signup</Heading>
+        <Heading style={h1}>{status === 'waitlist' ? 'New waitlist signup' : 'New study signup'}</Heading>
         <Text style={text}>
-          A household just signed up for <strong>The Real Week Project</strong>.
+          A household just {status === 'waitlist' ? 'joined the waitlist for' : 'signed up for'}{' '}
+          <strong>The Real Week Project</strong>.
         </Text>
         <Section style={card}>
           <Text style={row}>
@@ -55,6 +58,9 @@ const StudySignupAdminAlertEmail = ({
           </Text>
           <Text style={row}>
             <strong>Currently uses:</strong> {currentPlanningTool || 'Not provided'}
+          </Text>
+          <Text style={row}>
+            <strong>Status:</strong> {status === 'waitlist' ? 'Waitlist' : 'Joined'}
           </Text>
           <Text style={lastRow}>
             <strong>Signed up at:</strong> {signedUpAt || 'Just now'}
@@ -70,7 +76,7 @@ const StudySignupAdminAlertEmail = ({
 export const template = {
   component: StudySignupAdminAlertEmail,
   subject: (data: Record<string, any>) =>
-    `New study signup: ${data?.name || data?.email || 'New household'}`,
+    `${data?.status === 'waitlist' ? 'New waitlist signup' : 'New study signup'}: ${data?.name || data?.email || 'New household'}`,
   displayName: 'Study signup admin alert',
   to: STUDY_ADMIN_NOTIFICATION_EMAIL,
   previewData: {
@@ -79,6 +85,7 @@ export const template = {
     householdType: '4 people',
     currentPlanningTool: 'Notes or a spreadsheet',
     signedUpAt: '2026-11-30 02:20 UTC',
+    status: 'joined',
   },
 } satisfies TemplateEntry
 

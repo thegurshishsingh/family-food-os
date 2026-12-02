@@ -14,6 +14,7 @@ import {
   SITE_URL,
   guidesByCategory,
 } from "@/content/guides";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PUBLIC_SIGNUP_OPEN } from "@/config/launch";
 
 const Guides = () => {
   const featured = GUIDES.find((g) => g.featured) ?? GUIDES[0];
@@ -184,8 +185,8 @@ const Guides = () => {
               className="mt-6 rounded-xl bg-gradient-to-r from-primary to-sage-dark px-8 shadow-md hover:from-primary/90 hover:to-sage-dark/90"
               asChild
             >
-              <Link to="/signup">
-                Start your first week — free <ArrowRight className="ml-2 h-4 w-4" />
+              <Link to={PRIMARY_CTA_HREF}>
+                {PUBLIC_SIGNUP_OPEN ? "Start your first week — free" : PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
           </div>

@@ -6,6 +6,7 @@ import { ArrowRight, Clock, Gauge, Timer, ChefHat, PackageOpen, Truck } from "lu
 import { PhoneFrame, WeeklyPlanScreen } from "./screens";
 import { FloatingStatCard } from "./primitives";
 import { useMealMode } from "./MealModeContext";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PUBLIC_LAUNCH_DATE, PUBLIC_SIGNUP_OPEN, STUDY_CAPACITY } from "@/config/launch";
 
 const rotatingWords = [
   "decided.",
@@ -86,13 +87,19 @@ const HeroSection = () => {
                 className="text-base px-7 h-12 rounded-xl bg-gradient-to-r from-primary to-sage-dark hover:from-primary/90 hover:to-sage-dark/90 shadow-[0_8px_28px_-8px_hsl(var(--primary)/0.5)]"
                 asChild
               >
-                <Link to="/signup">
-                  Plan my first week <ArrowRight className="w-4 h-4 ml-2" />
+                <Link to={PRIMARY_CTA_HREF}>
+                  {PRIMARY_CTA_LABEL} <ArrowRight className="w-4 h-4 ml-2" />
                 </Link>
               </Button>
-              <p className="text-xs text-muted-foreground/70 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-primary/60" />
-                5-min setup · smarter every week
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                {PUBLIC_SIGNUP_OPEN ? (
+                  <>
+                    <Clock className="w-3.5 h-3.5 text-primary" />
+                    5-min setup · smarter every week
+                  </>
+                ) : (
+                  `Open to everyone on ${PUBLIC_LAUNCH_DATE}. Our first ${STUDY_CAPACITY} families start now, free.`
+                )}
               </p>
             </div>
           </motion.div>

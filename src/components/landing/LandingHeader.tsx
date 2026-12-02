@@ -3,6 +3,7 @@ import { ArrowRight, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Logo from "@/components/Logo";
 import { resolveHeaderLabels } from "./headerI18n";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PUBLIC_SIGNUP_OPEN } from "@/config/launch";
 
 /**
  * Breakpoint-aware landing header.
@@ -29,7 +30,15 @@ const HEADER_LABEL_CLASSES =
   "inline-block min-w-0 max-w-full truncate whitespace-nowrap overflow-hidden leading-[1] align-middle";
 
 const LandingHeader = ({ locale }: LandingHeaderProps) => {
-  const labels = resolveHeaderLabels(locale);
+  const localeLabels = resolveHeaderLabels(locale);
+  const labels = PUBLIC_SIGNUP_OPEN
+    ? localeLabels
+    : {
+        ...localeLabels,
+        ctaFull: PRIMARY_CTA_LABEL,
+        ctaShort: PRIMARY_CTA_LABEL,
+        maxChars: { ...localeLabels.maxChars, ctaFull: 22, ctaShort: 22 },
+      };
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 glass-strong border-b border-border/30 overflow-hidden">
@@ -96,7 +105,7 @@ const LandingHeader = ({ locale }: LandingHeaderProps) => {
             asChild
           >
             <Link
-              to="/signup"
+              to={PRIMARY_CTA_HREF}
               className="inline-flex h-full w-full items-center justify-center gap-1 leading-[1] min-w-0"
               title={labels.ctaFull}
             >
