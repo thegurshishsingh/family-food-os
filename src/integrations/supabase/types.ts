@@ -766,11 +766,18 @@ export type Database = {
           created_at: string
           current_planning_tool: string | null
           email: string
+          heard_about: string | null
           household_type: string | null
           id: string
+          landing_path: string | null
           name: string | null
+          referrer: string | null
           status: string
           user_id: string | null
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_medium: string | null
+          utm_source: string | null
         }
         ComputedFields: never
         Insert: {
@@ -778,22 +785,36 @@ export type Database = {
           created_at?: string
           current_planning_tool?: string | null
           email: string
+          heard_about?: string | null
           household_type?: string | null
           id?: string
+          landing_path?: string | null
           name?: string | null
+          referrer?: string | null
           status?: string
           user_id?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
         }
         Update: {
           consent?: boolean
           created_at?: string
           current_planning_tool?: string | null
           email?: string
+          heard_about?: string | null
           household_type?: string | null
           id?: string
+          landing_path?: string | null
           name?: string | null
+          referrer?: string | null
           status?: string
           user_id?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
         }
         Relationships: []
       }

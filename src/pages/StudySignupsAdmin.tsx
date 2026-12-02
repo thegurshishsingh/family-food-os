@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { summarizeStudySources } from "@/lib/study-attribution";
 
 type Signup = {
   id: string;
@@ -28,6 +29,13 @@ type Signup = {
   user_id: string | null;
   account_created: boolean;
   has_first_plan: boolean;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  utm_content: string | null;
+  referrer: string | null;
+  landing_path: string | null;
+  heard_about: string | null;
 };
 
 const StudySignupsAdmin = () => {
@@ -38,11 +46,20 @@ const StudySignupsAdmin = () => {
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await supabase.rpc("get_admin_study_signups");
-    if (error) {
+    const [accounts, attribution] = await Promise.all([
+      supabase.rpc("get_admin_study_signups"),
+      supabase.from("study_signups").select("id, utm_source, utm_medium, utm_campaign, utm_content, referrer, landing_path, heard_about"),
+    ]);
+    if (accounts.error || attribution.error) {
       toast.error("Could not load signups");
     } else {
-      setSignups(data ?? []);
+      const sources = new Map((attribution.data ?? []).map((row) => [row.id, row]));
+      setSignups((accounts.data ?? []).map((row) => ({
+        ...row,
+        utm_source: null, utm_medium: null, utm_campaign: null, utm_content: null,
+        referrer: null, landing_path: null, heard_about: null,
+        ...sources.get(row.id),
+      })));
     }
     setLoading(false);
   };
@@ -67,6 +84,7 @@ const StudySignupsAdmin = () => {
       "Email",
       "Household size",
       "Currently uses",
+      "Source", "Medium", "Campaign", "Content", "Referrer", "Landing path", "Heard about us",
       "Consent",
       "Status",
       "Account created",
@@ -78,6 +96,8 @@ const StudySignupsAdmin = () => {
       s.email,
       s.household_type ?? "",
       s.current_planning_tool ?? "",
+      s.utm_source ?? "", s.utm_medium ?? "", s.utm_campaign ?? "", s.utm_content ?? "",
+      s.referrer ?? "", s.landing_path ?? "", s.heard_about ?? "",
       s.consent ? "Yes" : "No",
       s.status,
       s.account_created ? "Yes" : "No",
@@ -85,7 +105,7 @@ const StudySignupsAdmin = () => {
       new Date(s.created_at).toISOString(),
     ]);
     const csv = [header, ...rows]
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+      .map((r) => r.map((c) => `"${String(c).replace(/^[=+@-]/, "'$&").replace(/"/g, '""')}"`).join(","))
       .join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -137,6 +157,26 @@ const StudySignupsAdmin = () => {
           </div>
         </div>
 
+        {!loading && signups.length > 0 && (
+          <section className="mb-8 grid gap-6 sm:grid-cols-2" aria-label="Signup source summary">
+            {(["utm_source", "heard_about"] as const).map((field) => (
+              <div key={field}>
+                <h2 className="mb-3 font-serif text-xl text-foreground">
+                  {field === "utm_source" ? "Signups by source" : "Signups by heard about us"}
+                </h2>
+                <Table>
+                  <TableHeader><TableRow><TableHead>{field === "utm_source" ? "Source" : "Heard about us"}</TableHead><TableHead>Joined</TableHead><TableHead>Waitlist</TableHead></TableRow></TableHeader>
+                  <TableBody>
+                    {summarizeStudySources(signups, field).map((group) => (
+                      <TableRow key={group.label}><TableCell>{group.label}</TableCell><TableCell>{group.joined}</TableCell><TableCell>{group.waitlist}</TableCell></TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
+          </section>
+        )}
+
         {loading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -155,6 +195,8 @@ const StudySignupsAdmin = () => {
                   <TableHead>Email</TableHead>
                   <TableHead>Household size</TableHead>
                   <TableHead>Currently uses</TableHead>
+                  <TableHead>Source / content</TableHead>
+                  <TableHead>Heard about us</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Account created</TableHead>
                   <TableHead>First plan</TableHead>
@@ -173,6 +215,8 @@ const StudySignupsAdmin = () => {
                     <TableCell className="text-muted-foreground">
                       {s.current_planning_tool ?? "—"}
                     </TableCell>
+                    <TableCell className="text-muted-foreground">{s.utm_source || "—"}{s.utm_content ? ` / ${s.utm_content}` : ""}</TableCell>
+                    <TableCell className="text-muted-foreground">{s.heard_about || "—"}</TableCell>
                     <TableCell className="capitalize text-muted-foreground">{s.status}</TableCell>
                     <TableCell className="text-muted-foreground">
                       {s.account_created ? "Yes" : "No"}

@@ -16,6 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { signupAttribution } from "@/lib/study-attribution";
+import { HEARD_ABOUT_OPTIONS } from "../../supabase/functions/_shared/study-attribution";
 import {
   PUBLIC_LAUNCH_DATE,
   STUDY_MODE_KEY,
@@ -75,6 +77,7 @@ const StudySignupForm = ({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [householdSize, setHouseholdSize] = useState<string>("");
+  const [heardAbout, setHeardAbout] = useState("");
   const [currentPlanningTool, setCurrentPlanningTool] = useState<string>(
     initialPlanningTool && PLANNING_TOOLS.includes(initialPlanningTool) ? initialPlanningTool : ""
   );
@@ -132,6 +135,8 @@ const StudySignupForm = ({
         current_planning_tool: currentPlanningTool || null,
         consent,
         website: honeypot,
+        ...signupAttribution(),
+        heard_about: heardAbout || null,
       },
     });
     setSubmitting(false);
@@ -270,6 +275,20 @@ const StudySignupForm = ({
                   {t}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="study-heard-about" className="text-sm font-semibold text-foreground">
+            How did you hear about us? <span className="font-normal text-muted-foreground">(optional)</span>
+          </Label>
+          <Select value={heardAbout} onValueChange={setHeardAbout}>
+            <SelectTrigger id="study-heard-about" className="h-12 rounded-xl bg-muted/50">
+              <SelectValue placeholder="Select..." />
+            </SelectTrigger>
+            <SelectContent>
+              {HEARD_ABOUT_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>

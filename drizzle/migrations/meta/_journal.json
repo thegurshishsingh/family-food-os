@@ -29,6 +29,13 @@
       "when": 1796180431002,
       "tag": "0003_study_signup_account_link_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796181757221,
+      "tag": "0004_study_signup_source_tracking",
+      "breakpoints": true
     }
   ]
 }

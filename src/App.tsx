@@ -5,7 +5,10 @@ import UpdatePrompt from "@/components/UpdatePrompt";
 import PendingSyncIndicator from "@/components/PendingSyncIndicator";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import { captureFirstTouch } from "@/lib/study-attribution";
+import StudyChannelRedirect from "./pages/StudyChannelRedirect";
 import { AuthProvider } from "@/hooks/useAuth";
 import { RequireAuth, RequireHousehold, RedirectIfAuthed } from "@/components/RouteGuards";
 import Index from "./pages/Index";
@@ -38,6 +41,10 @@ const queryClient = new QueryClient();
 
 const AppRoutes = () => {
   usePushOpenTracker();
+  const location = useLocation();
+  useEffect(() => {
+    captureFirstTouch(location.search, location.pathname, document.referrer);
+  }, [location.search, location.pathname]);
   return (
     <Routes>
       <Route path="/" element={<Index />} />
@@ -45,6 +52,7 @@ const AppRoutes = () => {
       <Route path="/guides" element={<Guides />} />
       <Route path="/guides/the-dinner-pattern-report" element={<DinnerPatternReport />} />
       <Route path="/real-week-project" element={<TheRealWeekProject />} />
+      <Route path="/go/:code" element={<StudyChannelRedirect />} />
       <Route path="/switching" element={<Switching />} />
       <Route path="/coming-from-mealime" element={<Navigate to="/switching?from=mealime" replace />} />
       <Route path="/coming-from-ollie" element={<Navigate to="/switching?from=ollie" replace />} />

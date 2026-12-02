@@ -26,6 +26,9 @@ interface StudySignupAdminAlertProps {
   currentPlanningTool?: string | null
   signedUpAt?: string
   status?: 'joined' | 'waitlist'
+  utmSource?: string | null
+  utmContent?: string | null
+  heardAbout?: string | null
 }
 
 const StudySignupAdminAlertEmail = ({
@@ -35,6 +38,9 @@ const StudySignupAdminAlertEmail = ({
   currentPlanningTool,
   signedUpAt,
   status = 'joined',
+  utmSource,
+  utmContent,
+  heardAbout,
 }: StudySignupAdminAlertProps) => (
   <Html lang="en" dir="ltr">
     <Head />
@@ -63,6 +69,12 @@ const StudySignupAdminAlertEmail = ({
             <strong>Status:</strong> {status === 'waitlist' ? 'Waitlist' : 'Joined'}
           </Text>
           <Text style={lastRow}>
+            <strong>Source:</strong> {utmSource || 'Not provided'}{utmContent ? ` / ${utmContent}` : ''}
+          </Text>
+          <Text style={row}>
+            <strong>Heard about us:</strong> {heardAbout || 'Not provided'}
+          </Text>
+          <Text style={lastRow}>
             <strong>Signed up at:</strong> {signedUpAt || 'Just now'}
           </Text>
         </Section>
@@ -86,6 +98,9 @@ export const template = {
     currentPlanningTool: 'Notes or a spreadsheet',
     signedUpAt: '2026-11-30 02:20 UTC',
     status: 'joined',
+    utmSource: 'facebook',
+    utmContent: 'bedford-moms',
+    heardAbout: 'Facebook group',
   },
 } satisfies TemplateEntry
 
