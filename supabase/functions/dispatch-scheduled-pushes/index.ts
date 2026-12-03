@@ -13,6 +13,8 @@ import {
   canSendMoreToday,
   computeStreakSnapshot,
   isWithinAllowedHours,
+  localHMW,
+  resolvePushTimezone,
   shouldSendStreakSaver,
   type PushSlot,
   type StreakSnapshot,
@@ -24,22 +26,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
-function parseJwtClaims(token: string): Record<string, unknown> | null {
-  const parts = token.split(".");
-  if (parts.length < 2) return null;
-  try {
-    const payload = parts[1]
-      .replaceAll("-", "+")
-      .replaceAll("_", "/")
-      .padEnd(Math.ceil(parts[1].length / 4) * 4, "=");
-    return JSON.parse(atob(payload)) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 type Slot = PushSlot;
 
@@ -86,47 +74,10 @@ function parseTime(value: string | null | undefined, fallback: { hour: number; m
   return { hour, minute };
 }
 
-// Returns local hour, minute and weekday (0=Sun…6=Sat) for a given timezone, "now"
-function localHMW(
-  timezone: string,
-  now: Date
-): { hour: number; minute: number; weekday: number; dateKey: string } | null {
-  try {
-    const fmt = new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      weekday: "short",
-      hour12: false,
-    });
-    const parts = fmt.formatToParts(now);
-    const rawHour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "", 10);
-    const hour = rawHour === 24 ? 0 : rawHour;
-    const minute = parseInt(parts.find((p) => p.type === "minute")?.value ?? "", 10);
-    const wd = parts.find((p) => p.type === "weekday")?.value ?? "";
-    const year = parts.find((p) => p.type === "year")?.value ?? "";
-    const month = parts.find((p) => p.type === "month")?.value ?? "";
-    const day = parts.find((p) => p.type === "day")?.value ?? "";
-    const weekdayMap: Record<string, number> = {
-      Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
-    };
-    const weekday = weekdayMap[wd];
-    if (Number.isNaN(hour) || Number.isNaN(minute) || weekday === undefined || !year || !month || !day) {
-      return null;
-    }
-    return { hour, minute, weekday, dateKey: `${year}-${month}-${day}` };
-  } catch {
-    return null;
-  }
-}
-
 function localDateKeyForIso(iso: string, timezone: string): string {
   try {
     return new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
+      timeZone: resolvePushTimezone(timezone),
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -163,8 +114,7 @@ Deno.serve(async (req) => {
   // to all subscribed users ahead of time.
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-  const claims = parseJwtClaims(token);
-  if (claims?.role !== "service_role") {
+  if (!SERVICE_KEY || token !== SERVICE_KEY) {
     return json({ error: "Forbidden" }, 403);
   }
 
@@ -176,8 +126,9 @@ Deno.serve(async (req) => {
   const { data: subs, error } = await supabase
     .from("push_subscriptions")
     .select(
-      "user_id, timezone, enabled_dinner_reveal, enabled_evening_checkin, enabled_weekly_plan_ready, dinner_reveal_time, evening_checkin_time, weekly_plan_ready_time, weekly_plan_ready_days"
-    );
+      "user_id, timezone, last_used_at, enabled_dinner_reveal, enabled_evening_checkin, enabled_weekly_plan_ready, dinner_reveal_time, evening_checkin_time, weekly_plan_ready_time, weekly_plan_ready_days"
+    )
+    .order("last_used_at", { ascending: false, nullsFirst: false });
 
   if (error) {
     return json({ error: error.message }, 500);
@@ -196,7 +147,7 @@ Deno.serve(async (req) => {
     }
   > = {};
   for (const s of subs) {
-    if (!byUser[s.user_id]) byUser[s.user_id] = { tz: s.timezone || "UTC" };
+    if (!byUser[s.user_id]) byUser[s.user_id] = { tz: resolvePushTimezone(s.timezone) };
     if (s.enabled_dinner_reveal) {
       const t = parseTime(s.dinner_reveal_time as string | null, {
         hour: SLOTS.dinner_reveal.defaultHour,
@@ -594,7 +545,7 @@ async function buildDeliveryHistory(
   const todayEventIdsByUser = new Map<string, Set<string>>();
   for (const r of rows ?? []) {
     const uid = r.user_id as string;
-    const tz = byUser[uid]?.tz || "UTC";
+    const tz = byUser[uid]?.tz || "America/Chicago";
     const todayKey = localDateByUser.get(uid);
     const occurredAt = r.occurred_at as string | null;
 
@@ -757,7 +708,7 @@ async function buildStreakByUser(
   for (const uid of userIds) {
     const hid = hhByUser.get(uid);
     if (!hid) continue;
-    const tz = byUser[uid]?.tz || "UTC";
+    const tz = byUser[uid]?.tz || "America/Chicago";
     const rows = byHousehold.get(hid) ?? [];
     const todayKey = localDateByUser.get(uid) ?? localDateKeyForIso(new Date().toISOString(), tz);
     const dateKeys = rows.map((r) =>

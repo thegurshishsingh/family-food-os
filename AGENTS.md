@@ -4,3 +4,4 @@
 - Keep stored per-serving nutrition authoritative on the frontend; legacy ingredient-serving detection is display-only, because uncertain recipe yields must not change existing meal macros.
 - Keep the social product card's HTML source in scripts/og-share.html and capture at 2x before downsampling to 1200×630; this preserves sharp typography and reproducible phone proportions.
 - Keep outreach channel mappings in one config and attribution field validation in the edge-function shared module imported by the frontend; this keeps capture and signup submission consistent without weakening admin access.
+- Refresh push time zones at the authenticated app root for the current device endpoint, and resolve legacy UTC or invalid zones to America/Chicago in shared dispatcher rules; this protects reminders before devices refresh and keeps time-zone tests authoritative.

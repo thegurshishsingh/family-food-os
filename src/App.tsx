@@ -36,11 +36,13 @@ import Switching from "./pages/Switching";
 import NotFound from "./pages/NotFound";
 
 import { usePushOpenTracker } from "@/hooks/usePushOpenTracker";
+import { usePushTimezoneSync } from "@/hooks/usePushTimezoneSync";
 
 const queryClient = new QueryClient();
 
 const AppRoutes = () => {
   usePushOpenTracker();
+  usePushTimezoneSync();
   const location = useLocation();
   useEffect(() => {
     captureFirstTouch(location.search, location.pathname, document.referrer);

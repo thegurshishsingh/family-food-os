@@ -1,6 +1,7 @@
 // Send Web Push notifications to all of a user's subscribed devices.
 // Uses VAPID; cleans up subscriptions returning 404/410.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isWithinAllowedHours, localHMW } from "../_shared/push-rules.ts";
 
 const encoder = new TextEncoder();
 
@@ -53,6 +54,7 @@ type PushSubscriptionRow = {
   p256dh: string;
   auth: string;
   user_id: string;
+  timezone?: string | null;
   platform?: string | null;
   app_version?: string | null;
   device_id?: string | null;
@@ -268,20 +270,6 @@ async function sendWebPush(
   return { statusCode: response.status };
 }
 
-function parseJwtClaims(token: string): Record<string, unknown> | null {
-  const parts = token.split(".");
-  if (parts.length < 2) return null;
-  try {
-    const payload = parts[1]
-      .replaceAll("-", "+")
-      .replaceAll("_", "/")
-      .padEnd(Math.ceil(parts[1].length / 4) * 4, "=");
-    return JSON.parse(atob(payload)) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
 const categoryColumn: Record<Category, string | null> = {
   test: null,
   dinner_reveal: "enabled_dinner_reveal",
@@ -313,11 +301,14 @@ Deno.serve(async (req) => {
     // system notification categories on anyone's behalf.
     const authHeader = req.headers.get("Authorization") ?? "";
     const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-    const claims = parseJwtClaims(token);
-    const isServiceRole = claims?.role === "service_role";
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey);
+    const isServiceRole = Boolean(serviceKey) && token === serviceKey;
 
     if (!isServiceRole) {
-      const callerId = typeof claims?.sub === "string" ? claims.sub : null;
+      if (!token) return json({ error: "Unauthorized" }, 401);
+      const { data, error: authError } = await supabase.auth.getUser(token);
+      const callerId = authError ? null : data.user?.id;
       if (!callerId) return json({ error: "Unauthorized" }, 401);
       if (body.user_ids?.length || (body.user_id && body.user_id !== callerId)) {
         return json({ error: "Forbidden" }, 403);
@@ -329,16 +320,10 @@ Deno.serve(async (req) => {
       body.user_ids = undefined;
     }
 
-
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
-
     let query = supabase
       .from("push_subscriptions")
       .select(
-        "id, endpoint, p256dh, auth, user_id, platform, app_version, device_id, " +
+        "id, endpoint, p256dh, auth, user_id, timezone, platform, app_version, device_id, " +
           Object.values(categoryColumn).filter(Boolean).join(", ")
       );
 
@@ -351,7 +336,10 @@ Deno.serve(async (req) => {
 
     const { data: subsData, error } = await query;
     if (error) return json({ error: error.message }, 500);
-    const subs = (subsData ?? []) as unknown as PushSubscriptionRow[];
+    const now = new Date();
+    const subs = ((subsData ?? []) as unknown as PushSubscriptionRow[]).filter((sub) =>
+      body.category === "test" || isWithinAllowedHours(localHMW(sub.timezone ?? "UTC", now))
+    );
     if (!subs?.length) return json({ sent: 0, removed: 0 });
 
     // Resolve a per-user event_id for analytics correlation. Three modes:

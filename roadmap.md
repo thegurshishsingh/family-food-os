@@ -12,3 +12,10 @@
 - [x] Show account, first-plan, and status fields in admin and CSV.
 - [x] Test joined and new-account linking, closed/study signup modes, 16th-signup waitlist behavior, and 375px/1280px layouts.
 - [x] Remove temporary functions, test accounts, signups, and email logs; admin-page visual check skipped by user request and data verified directly.
+
+# Finish retention part 2
+- [x] Save and refresh device time zones on app open; protect UTC subscriptions with US Central fallback (0 of 8 subscriptions currently UTC).
+- [x] Run the full tests and confirm a clean build log (174 tests across 10 files passed).
+- [x] Deploy send-push and dispatch-scheduled-pushes; confirm public-key availability and rejection of unauthenticated sends.
+- [x] Commit all changes.
+- Signed-in and live notification testing excluded by user request.

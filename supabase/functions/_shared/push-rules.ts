@@ -8,6 +8,34 @@ export const QUIET_START_MINUTES = 9 * 60; // 09:00 local
 export const QUIET_END_MINUTES = 21 * 60; // 21:00 local
 export const VARIANT_COOLDOWN_DAYS = 5;
 
+// UTC is the legacy database default, not a confirmed device location.
+export function resolvePushTimezone(timezone: string | null | undefined): string {
+  if (!timezone || timezone === "UTC") return "America/Chicago";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    return timezone;
+  } catch {
+    return "America/Chicago";
+  }
+}
+
+export function localHMW(timezone: string, now: Date): {
+  hour: number; minute: number; weekday: number; dateKey: string;
+} {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: resolvePushTimezone(timezone),
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return {
+    hour: Number(part("hour")), minute: Number(part("minute")),
+    weekday: weekdays[part("weekday")],
+    dateKey: `${part("year")}-${part("month")}-${part("day")}`,
+  };
+}
+
 export const DEFAULT_SLOT_TIMES: Record<PushSlot, { hour: number; minute: number }> = {
   dinner_reveal: { hour: 16, minute: 30 },
   evening_checkin: { hour: 20, minute: 0 },
