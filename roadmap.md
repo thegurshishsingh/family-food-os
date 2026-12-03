@@ -19,3 +19,8 @@
 - [x] Deploy send-push and dispatch-scheduled-pushes; confirm public-key availability and rejection of unauthenticated sends.
 - [x] Commit all changes.
 - Signed-in and live notification testing excluded by user request.
+
+# Repair scheduled reminders
+- [ ] Match managed private scheduler authentication and replace the legacy job command.
+- [ ] Atomically reserve household/day/slot sends to prevent retries or overlapping calls from duplicating reminders or exceeding two per day.
+- [ ] Test, deploy, verify a scheduled HTTP response, and commit.

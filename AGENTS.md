@@ -5,3 +5,4 @@
 - Keep the social product card's HTML source in scripts/og-share.html and capture at 2x before downsampling to 1200×630; this preserves sharp typography and reproducible phone proportions.
 - Keep outreach channel mappings in one config and attribution field validation in the edge-function shared module imported by the frontend; this keeps capture and signup submission consistent without weakening admin access.
 - Refresh push time zones at the authenticated app root for the current device endpoint, and resolve legacy UTC or invalid zones to America/Chicago in shared dispatcher rules; this protects reminders before devices refresh and keeps time-zone tests authoritative.
+- Authenticate scheduled pushes with the generated managed cron helper and reserve each household/local-day/slot atomically through a service-only RPC before delivery; this prevents public access, overlapping sends, and retries after uncertain outcomes.

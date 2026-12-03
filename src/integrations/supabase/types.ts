@@ -855,6 +855,39 @@ export type Database = {
           },
         ]
       }
+      scheduled_push_claims: {
+        Row: {
+          created_at: string
+          event_id: string
+          household_id: string
+          local_date: string
+          slot: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_id?: string
+          household_id: string
+          local_date: string
+          slot: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          household_id?: string
+          local_date?: string
+          slot?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scheduled_push_claims_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       study_signups: {
         Row: {
           consent: boolean
@@ -1071,6 +1104,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_scheduled_push: {
+        Args: {
+          p_local_date: string
+          p_slot: string
+          p_timezone: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       ffos_acquire_ai: { Args: { p_operation: string }; Returns: Json }
       ffos_release_ai: { Args: { p_token: string }; Returns: undefined }
       get_admin_retention_data: {

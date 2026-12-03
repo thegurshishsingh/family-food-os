@@ -4,6 +4,8 @@
 // Enforces: max 2 pushes/household/local day, quiet hours (9 am - 9 pm local),
 // plan-exists-for-today check, streak-saver conditions, and 5-day variant rotation.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { reserveScheduledPush } from "../_shared/push-reservation.ts";
 import {
   DEFAULT_SLOT_TIMES,
   VARIANT_COOLDOWN_DAYS,
@@ -109,14 +111,9 @@ function slotJustPassed(
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  // Only the cron scheduler (service-role token) may trigger a mass dispatch.
-  // Reject anon/authenticated callers so nobody can fire scheduled pushes
-  // to all subscribed users ahead of time.
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-  if (!SERVICE_KEY || token !== SERVICE_KEY) {
-    return json({ error: "Forbidden" }, 403);
-  }
+  // Only the private, managed scheduler credential may trigger mass dispatch.
+  const authError = authenticateCronRequest(req);
+  if (authError) return json({ error: "Unauthorized" }, authError.status);
 
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
   const now = new Date();
@@ -289,6 +286,7 @@ Deno.serve(async (req) => {
   );
 
   let dispatched = 0;
+  const reservedEventIds = new Map<string, string>();
   for (const [slot, targets] of [
     ["dinner_reveal", dinnerTargets] as const,
     ["evening_checkin", checkinTargets] as const,
@@ -310,6 +308,17 @@ Deno.serve(async (req) => {
       if (slot === "evening_checkin" && !shouldSendStreakSaver(streakByUser[uid])) {
         continue;
       }
+      // One atomic household/day/slot claim across concurrent invocations.
+      // Keep the claim after any ambiguous delivery outcome: at most once.
+      try {
+        const eventId = await reserveScheduledPush(
+          (name, args) => supabase.rpc(name, args), uid, t.date_key, slot, byUser[uid].tz,
+        );
+        if (!eventId) continue;
+        reservedEventIds.set(`${uid}:${slot}`, eventId);
+      } catch {
+        return json({ error: "Reminder reservation failed" }, 500);
+      }
       eligibleTargets.push(t);
       sentTodayByUser.set(uid, sentCount + 1);
     }
@@ -327,7 +336,10 @@ Deno.serve(async (req) => {
     for (const group of groups.values()) {
       const ids = group.map((t) => t.user_id);
       const eventIdsByUser: Record<string, string> = {};
-      for (const uid of ids) eventIdsByUser[uid] = crypto.randomUUID();
+      for (const uid of ids) {
+        const eventId = reservedEventIds.get(`${uid}:${slot}`);
+        if (eventId) eventIdsByUser[uid] = eventId;
+      }
 
       const contextForGroup: Record<string, unknown> = {};
       for (const uid of ids) {
