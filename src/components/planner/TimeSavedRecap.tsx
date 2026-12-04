@@ -17,6 +17,7 @@ interface TimeSavedRecapProps {
   onGeneratePlan: () => void;
   onViewDetails: () => void;
   generating: boolean;
+  refreshKey?: number;
 }
 
 const MILESTONES = [
@@ -125,7 +126,7 @@ type RecapInputs = {
   cappedCheckinCount: number;
 };
 
-const TimeSavedRecap = ({ plan, days, householdId, householdName, onGeneratePlan, onViewDetails, generating }: TimeSavedRecapProps) => {
+const TimeSavedRecap = ({ plan, days, householdId, householdName, onGeneratePlan, onViewDetails, generating, refreshKey }: TimeSavedRecapProps) => {
   const [result, setResult] = useState<TimeSavedResult | null>(null);
   const [cumulativeMinutes, setCumulativeMinutes] = useState(0);
   const [pastWeekResults, setPastWeekResults] = useState<PerWeekResult[]>([]);
@@ -145,7 +146,7 @@ const TimeSavedRecap = ({ plan, days, householdId, householdName, onGeneratePlan
 
   useEffect(() => {
     loadTimeSaved();
-  }, [plan, days, householdId]);
+  }, [plan, days, householdId, refreshKey]);
 
   const loadTimeSaved = async () => {
     // ── Current-week grocery engagement ──
@@ -166,7 +167,7 @@ const TimeSavedRecap = ({ plan, days, householdId, householdName, onGeneratePlan
     let checkinCount = 0;
     if (dayIds.length) {
       const { data: ciRows } = await supabase
-        .from("evening_checkins")
+        .from("logged_dinners")
         .select("plan_day_id")
         .eq("household_id", householdId)
         .in("plan_day_id", dayIds);
@@ -242,7 +243,7 @@ const TimeSavedRecap = ({ plan, days, householdId, householdName, onGeneratePlan
         let checkinDayIds = new Set<string>();
         if (allPastDayIds.length) {
           const { data: pastCheckins } = await supabase
-            .from("evening_checkins")
+            .from("logged_dinners")
             .select("plan_day_id")
             .eq("household_id", householdId)
             .in("plan_day_id", allPastDayIds);

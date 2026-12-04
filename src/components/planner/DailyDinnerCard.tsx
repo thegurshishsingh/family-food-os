@@ -139,7 +139,7 @@ const DailyDinnerCard = ({
     let cancelled = false;
     (async () => {
       const { data } = await supabase
-        .from("evening_checkins")
+        .from("logged_dinners")
         .select("created_at, plan_date, outcome")
         .eq("household_id", householdId)
         .order("created_at", { ascending: false });

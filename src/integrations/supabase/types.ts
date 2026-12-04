@@ -1101,7 +1101,20 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      logged_dinners: {
+        Row: {
+          created_at: string | null
+          effort_level: string | null
+          household_id: string | null
+          id: string | null
+          outcome: string | null
+          plan_date: string | null
+          plan_day_id: string | null
+          tags: string[] | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       claim_scheduled_push: {

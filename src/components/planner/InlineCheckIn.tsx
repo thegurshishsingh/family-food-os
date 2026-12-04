@@ -100,7 +100,7 @@ const InlineCheckIn = ({ day, householdId, weekStart, onCheckedIn }: InlineCheck
     // Momentum feedback — show the streak they just extended.
     void (async () => {
       const { data } = await supabase
-        .from("evening_checkins")
+        .from("logged_dinners")
         .select("created_at, plan_date")
         .eq("household_id", householdId)
         .order("created_at", { ascending: false });

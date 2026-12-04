@@ -186,7 +186,7 @@ export function computeRetentionSummary(
     uniqueDatesByHh.set(hh.household_id, uSet);
 
     const dayMap = checkinCountByHhDay.get(hh.household_id) ?? new Map<string, number>();
-    dayMap.set(dateKey, (dayMap.get(dateKey) ?? 0) + 1);
+    dayMap.set(dateKey, 1);
     checkinCountByHhDay.set(hh.household_id, dayMap);
   }
 
@@ -200,7 +200,7 @@ export function computeRetentionSummary(
     sortedDatesByHh.set(h.household_id, sorted);
     freezeDatesByHh.set(
       h.household_id,
-      computeFreezeDatesForHousehold(sorted, todayKeyByHh.get(h.household_id)!),
+      computeFreezeDatesForHousehold(sorted, todayKeyByHh.get(h.household_id) ?? nowIso.slice(0, 10)),
     );
   }
 

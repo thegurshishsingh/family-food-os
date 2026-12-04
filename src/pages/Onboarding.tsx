@@ -15,6 +15,7 @@ import { CHILD_AGE_BANDS, syncChildAgeBandSlots } from "@/lib/childAgeBands";
 import { trackEvent } from "@/lib/analytics";
 import { buildFastFirstPlanSetup } from "@/lib/fastFirstPlan";
 import { getLocalDateString } from "@/lib/weekDates";
+import { createHouseholdIfMissing, findHousehold } from "@/lib/householdLoad";
 
 const CUISINES = ["Italian", "Mexican", "Chinese", "Japanese", "Indian", "Thai", "Mediterranean", "American", "Korean", "French", "Middle Eastern", "Vietnamese"];
 const DIETARY = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Keto", "Paleo", "Halal", "Kosher", "Low-sodium", "Nut-free"];
@@ -48,13 +49,12 @@ const Onboarding = () => {
     const checkExisting = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data: hh } = await supabase
-        .from("households")
-        .select("id")
-        .eq("owner_id", user.id)
-        .limit(1)
-        .maybeSingle();
-      if (hh) navigate("/planner", { replace: true });
+      try {
+        const hh = await findHousehold(user.id);
+        if (hh) navigate("/planner", { replace: true });
+      } catch (err) {
+        toast({ variant: "destructive", title: "Couldn't load your household", description: err instanceof Error ? err.message : "Please try again." });
+      }
     };
     checkExisting();
   }, [navigate]);
@@ -110,35 +110,20 @@ const Onboarding = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
-      // Check if household already exists
-      const { data: existingHh } = await supabase
-        .from("households")
-        .select("id")
-        .eq("owner_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (existingHh) {
-        // Household already exists — skip to planner
-        navigate("/planner");
-        return;
-      }
-
-      // Create household
       const cleanedAgeBands = childAgeBands.slice(0, numChildren).filter(Boolean);
-      const { data: household, error: hhError } = await supabase
-        .from("households")
-        .insert({
+      const result = await createHouseholdIfMissing({
           owner_id: user.id,
           name: householdName || "My Family",
           num_adults: numAdults,
           num_children: numChildren,
           child_age_bands: cleanedAgeBands,
-        })
-        .select()
-        .single();
-      if (hhError) throw hhError;
+      });
+      if (result.alreadyExists) {
+        navigate("/planner", { replace: true });
+        return;
+      }
+      const household = result.household;
+      if (!household) throw new Error("Couldn't save your household. Please try again.");
 
       // Create preferences
       const { error: prefError } = await supabase

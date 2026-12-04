@@ -13,6 +13,7 @@ import { DAYS, MODE_CONFIG, FEEDBACK_OPTIONS, type PlanDay, type FeedbackType } 
 import MealDetailDialog from "./MealDetailDialog";
 import { recordCoachGesture } from "@/lib/coachMarks";
 import { formatCalories, formatMacro } from "@/lib/nutritionFormat";
+import { resolvePerServingMacros } from "@/lib/nutrition";
 
 interface DayCardProps {
   day: PlanDay;
@@ -44,10 +45,11 @@ const SWIPE_THRESHOLD = 60;
 const ACTION_WIDTH = 72;
 
 const DayCard = ({
-  day, index, feedback, isSwapping, isDragged, isDragOver, isToday, householdId, householdSize, checkedIn, isSavedMeal, isFirst,
+  day: storedDay, index, feedback, isSwapping, isDragged, isDragOver, isToday, householdId, householdSize, checkedIn, isSavedMeal, isFirst,
   onSwapMeal, onCycleMealMode, onSubmitFeedback, onSaveEdit,
   onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd, onCheckedIn, onMobileDragStart,
 }: DayCardProps) => {
+  const day = { ...storedDay, ...resolvePerServingMacros(storedDay, storedDay.ingredients, householdSize) };
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");

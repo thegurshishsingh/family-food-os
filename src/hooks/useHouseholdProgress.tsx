@@ -18,7 +18,7 @@ export function useHouseholdProgress(householdId?: string, refreshKey?: unknown)
     }
     const [{ data: ciData }, { data: hhData }] = await Promise.all([
       supabase
-        .from("evening_checkins")
+        .from("logged_dinners")
         .select("created_at, plan_date, outcome")
         .eq("household_id", householdId)
         .order("created_at", { ascending: false }),

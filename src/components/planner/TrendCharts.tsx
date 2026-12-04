@@ -4,6 +4,7 @@ import { Flame, Beef, ChefHat, Truck, DollarSign, TrendingUp, CheckCircle2 } fro
 import type { PlanDay, WeeklyPlan } from "@/components/planner/types";
 import { formatWeekRange } from "@/lib/weekDates";
 import { countPlanNights } from "@/lib/nightCounts";
+import { resolvePerServingMacros } from "@/lib/nutrition";
 
 type HistoryWeek = WeeklyPlan & { days: PlanDay[]; checkinCount: number };
 
@@ -18,8 +19,8 @@ const TrendCharts = ({ weeks, weeklyBudget }: TrendChartsProps) => {
   // Reverse so oldest is first (left side of chart)
   const chartData = [...weeks].reverse().map((week) => {
     const label = formatWeekRange(week.week_start);
-    const totalCals = week.days.reduce((s, d) => s + (d.calories || 0), 0);
-    const totalProtein = week.days.reduce((s, d) => s + (d.protein_g ? Number(d.protein_g) : 0), 0);
+    const totalCals = week.days.reduce((s, d) => s + resolvePerServingMacros(d, d.ingredients).calories, 0);
+    const totalProtein = week.days.reduce((s, d) => s + resolvePerServingMacros(d, d.ingredients).protein_g, 0);
     const counts = countPlanNights(week.days);
     const cookNights = counts.cook;
     const takeoutNights = counts.convenience;

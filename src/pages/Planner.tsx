@@ -36,6 +36,7 @@ import { countSetupNights } from "@/lib/nightCounts";
 import { toPossessive } from "@/lib/possessive";
 import { PlannerSkeleton } from "@/components/PageSkeletons";
 import { trackEvent } from "@/lib/analytics";
+import { loggedDinnerDayIds } from "@/lib/loggedDinners";
 
 type PlanType = "full_week" | "partial_week" | null;
 
@@ -140,11 +141,7 @@ const Planner = () => {
 
 
   useEffect(() => {
-    if (hhLoading) return;
-    if (!household) {
-      navigate("/onboarding");
-      return;
-    }
+    if (hhLoading || !household) return;
     void Promise.all([loadPlan(), loadSavedMealNames(), loadCarriedMeals()]);
   }, [household, hhLoading]);
 
@@ -267,9 +264,7 @@ const Planner = () => {
           fbResult.data.forEach((f: any) => { if (f.plan_day_id) fbMap[f.plan_day_id] = f.feedback; });
           setDayFeedback(fbMap);
         }
-        if (ciResult.data) {
-          setCheckedInDays(new Set(ciResult.data.map((c: any) => c.plan_day_id)));
-        }
+        setCheckedInDays(loggedDinnerDayIds(ciResult.data ?? [], fbResult.data ?? []));
       }
     } else {
       setNeedsNewPlan(true);
@@ -332,7 +327,8 @@ const Planner = () => {
       toast({ variant: "destructive", title: "Feedback failed", description: error.message });
       setDayFeedback((prev) => { const n = { ...prev }; delete n[day.id]; return n; });
     } else {
-      toast({ title: "Feedback saved!", description: `Marked "${day.meal_name}" as ${feedback.replace("_", " ")}` });
+      setCheckedInDays((prev) => new Set([...prev, day.id]));
+      toast({ title: "Feedback saved", description: `Marked "${day.meal_name}" as ${feedback.replace("_", " ")}` });
       if (feedback === "loved" && day.meal_name) {
         const { data: existing } = await supabase
           .from("saved_meals")
@@ -906,6 +902,7 @@ const Planner = () => {
               days={days}
               householdId={household.id}
               householdName={household.name}
+              refreshKey={checkedInDays.size}
               onGeneratePlan={() => generatePlan()}
               onViewDetails={() => navigate("/history")}
               generating={generating}

@@ -4,6 +4,7 @@ import { useHousehold } from "@/hooks/useHousehold";
 import AppLayout from "@/components/AppLayout";
 import PageHeader from "@/components/PageHeader";
 import { formatCalories } from "@/lib/nutritionFormat";
+import { resolvePerServingMacros } from "@/lib/nutrition";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -109,12 +110,15 @@ const PlanHistory = () => {
           .in("plan_id", planIds)
           .order("day_of_week"),
         supabase
-          .from("evening_checkins")
+          .from("logged_dinners")
           .select("plan_day_id")
           .eq("household_id", household.id),
       ]);
 
-      const allDays = daysResult.data || [];
+      const allDays = (daysResult.data || []).map((d) => ({ ...d,
+        ...resolvePerServingMacros(d, d.ingredients as unknown as PlanDay["ingredients"],
+          Math.max(1, household.num_adults + household.num_children)),
+      }));
       const checkinDayIds = new Set((checkinsResult.data || []).map((c: any) => c.plan_day_id));
 
       const history: HistoryWeek[] = plans.map((p: any) => {

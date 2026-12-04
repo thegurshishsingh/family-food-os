@@ -703,7 +703,7 @@ async function buildStreakByUser(
   const since = new Date();
   since.setDate(since.getDate() - 120);
   const { data: checkins } = await supabase
-    .from("evening_checkins")
+    .from("logged_dinners")
     .select("household_id, created_at, plan_date")
     .in("household_id", householdIds)
     .gte("created_at", since.toISOString());

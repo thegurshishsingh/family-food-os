@@ -2,8 +2,11 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 
 export function authenticateCronRequest(request: Request): Response | null {
-  const currentSecret = Deno.env.get('LOVABLE_CRON_SECRET')
-  const previousSecret = Deno.env.get('LOVABLE_CRON_SECRET_PREVIOUS')
+  const runtime = globalThis as typeof globalThis & {
+    Deno?: { env: { get(name: string): string | undefined } }
+  }
+  const currentSecret = runtime.Deno?.env.get('LOVABLE_CRON_SECRET')
+  const previousSecret = runtime.Deno?.env.get('LOVABLE_CRON_SECRET_PREVIOUS')
 
   if (!currentSecret) {
     return new Response('Server configuration error', { status: 500 })

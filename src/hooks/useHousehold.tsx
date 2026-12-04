@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { findHousehold } from "@/lib/householdLoad";
 
 export type Household = {
   id: string;
@@ -32,50 +33,60 @@ export type HouseholdPreferences = {
 };
 
 export const useHousehold = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const userId = user?.id ?? null;
+  const currentUserId = useRef(userId);
+  currentUserId.current = userId;
+  const requestId = useRef(0);
   const [household, setHousehold] = useState<Household | null>(null);
   const [preferences, setPreferences] = useState<HouseholdPreferences | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!user) {
+    if (authLoading) return;
+    const request = ++requestId.current;
+    if (!userId) {
       setHousehold(null);
       setPreferences(null);
       setLoading(false);
+      setLoadedUserId(null);
+      setError(null);
       return;
     }
-
-    const { data: hh } = await supabase
-      .from("households")
-      .select("*")
-      .eq("owner_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
-
-    if (hh) {
-      setHousehold(hh as Household);
-      const { data: prefs } = await supabase
-        .from("household_preferences")
-        .select("*")
-        .eq("household_id", hh.id)
-        .maybeSingle();
-      if (prefs) setPreferences(prefs as HouseholdPreferences);
+    setLoading(true);
+    setError(null);
+    try {
+      const hh = await findHousehold(userId);
+      const prefsResult = hh ? await supabase.from("household_preferences").select("*")
+        .eq("household_id", hh.id).maybeSingle() : { data: null, error: null };
+      if (prefsResult.error) throw new Error("We couldn't load your household preferences. Please try again.");
+      if (request !== requestId.current || currentUserId.current !== userId) return;
+      setHousehold(hh as Household | null);
+      setPreferences(prefsResult.data as HouseholdPreferences | null);
+    } catch (err) {
+      if (request !== requestId.current || currentUserId.current !== userId) return;
+      setError(err instanceof Error ? err.message : "We couldn't load your household. Please try again.");
+    } finally {
+      if (request === requestId.current && currentUserId.current === userId) {
+        setLoadedUserId(userId);
+        setLoading(false);
+      }
     }
-    setLoading(false);
-  }, [user]);
+  }, [userId, authLoading]);
 
   useEffect(() => {
-    if (!user) {
-      setHousehold(null);
-      setPreferences(null);
-      setLoading(false);
-      return;
-    }
+    void load();
+    return () => { requestId.current += 1; };
+  }, [load]);
 
-    setLoading(true);
-    load();
-  }, [user, load]);
-
-  return { household, preferences, loading, refresh: load };
+  const loadedForCurrentUser = loadedUserId === userId;
+  return {
+    household: loadedForCurrentUser ? household : null,
+    preferences: loadedForCurrentUser ? preferences : null,
+    loading: authLoading || loading || !loadedForCurrentUser,
+    error: loadedForCurrentUser ? error : null,
+    refresh: load,
+  };
 };

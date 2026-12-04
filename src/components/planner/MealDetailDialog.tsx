@@ -8,7 +8,7 @@ import { Clock, Flame, Beef, Wheat, Droplets, Leaf, UtensilsCrossed, ShoppingBas
 import { useToast } from "@/hooks/use-toast";
 import { MODE_CONFIG, DAYS, type PlanDay } from "./types";
 import { roundNutrition } from "@/lib/nutritionFormat";
-import { detectIngredientBaseServings, scaleIngredientQuantity } from "@/lib/nutrition";
+import { detectIngredientBaseServings, scaleIngredientQuantity, resolvePerServingMacros } from "@/lib/nutrition";
 
 interface MealDetailDialogProps {
   day: PlanDay | null;
@@ -35,19 +35,20 @@ const MealDetailDialog = ({ day, open, onOpenChange, defaultServings = 4 }: Meal
   // (householdServings for new plans, or 1 for legacy per-serving plans).
   const baseServings = detectIngredientBaseServings(ingredients, defaultServings);
   const ingredientMultiplier = servings / Math.max(baseServings, 1);
+  const macros = resolvePerServingMacros(day, ingredients, defaultServings);
 
   // Brand-tinted macro palette: distinct but cohesive within the
   // Family Food OS brand (Deep Moss, Soft Amber, Muted Sage tokens).
   const nutritionItems = [
-    { label: "Calories", value: roundNutrition(day.calories), unit: "kcal", icon: Flame, accent: "text-accent" },
-    { label: "Protein", value: roundNutrition(day.protein_g), unit: "g", icon: Beef, accent: "text-destructive" },
-    { label: "Carbs", value: roundNutrition(day.carbs_g), unit: "g", icon: Wheat, accent: "text-warm" },
-    { label: "Fat", value: roundNutrition(day.fat_g), unit: "g", icon: Droplets, accent: "text-sage" },
-    { label: "Fiber", value: roundNutrition(day.fiber_g), unit: "g", icon: Leaf, accent: "text-primary" },
+    { label: "Calories", value: roundNutrition(macros.calories), unit: "kcal", icon: Flame, accent: "text-accent" },
+    { label: "Protein", value: roundNutrition(macros.protein_g), unit: "g", icon: Beef, accent: "text-destructive" },
+    { label: "Carbs", value: roundNutrition(macros.carbs_g), unit: "g", icon: Wheat, accent: "text-warm" },
+    { label: "Fat", value: roundNutrition(macros.fat_g), unit: "g", icon: Droplets, accent: "text-sage" },
+    { label: "Fiber", value: roundNutrition(macros.fiber_g), unit: "g", icon: Leaf, accent: "text-primary" },
   ].filter((item) => item.value != null);
 
   const buildRecipeText = () => {
-    const lines: string[] = [day.meal_name!, `Servings: ${servings}`, ""];
+    const lines: string[] = [day.meal_name ?? "Recipe", `Servings: ${servings}`, ""];
     if (day.meal_description) lines.push(day.meal_description, "");
     if (nutritionItems.length) {
       lines.push("Nutrition (per serving):");

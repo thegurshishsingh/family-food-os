@@ -6,3 +6,5 @@
 - Keep outreach channel mappings in one config and attribution field validation in the edge-function shared module imported by the frontend; this keeps capture and signup submission consistent without weakening admin access.
 - Refresh push time zones at the authenticated app root for the current device endpoint, and resolve legacy UTC or invalid zones to America/Chicago in shared dispatcher rules; this protects reminders before devices refresh and keeps time-zone tests authoritative.
 - Authenticate scheduled pushes with the generated managed cron helper and reserve each household/local-day/slot atomically through a service-only RPC before delivery; this prevents public access, overlapping sends, and retries after uncertain outcomes.
+- Gate household access on a completed load for the current user ID, preserve query errors, and enforce owner uniqueness; auth refreshes must not look like missing onboarding.
+- Read dinner coverage through the security-invoker logged_dinners view for streaks, recap, and admin retention, merging ratings with check-ins by plan date; all surfaces must count the same dinner once.

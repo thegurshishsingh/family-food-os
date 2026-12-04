@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
 import type { WeeklyPlan, PlanDay } from "./types";
 import { countPlanNights } from "@/lib/nightCounts";
+import { resolvePerServingMacros } from "@/lib/nutrition";
 
 interface RealityScoreProps {
   plan: WeeklyPlan;
@@ -42,7 +43,7 @@ function computeBreakdown(days: PlanDay[], healthGoal?: string | null) {
   const totalPrepMin = cookDays.reduce((s, d) => s + (d.prep_time_minutes || 0), 0);
   const avgPrep = cookDays.length ? Math.round(totalPrepMin / cookDays.length) : 0;
   const cookRatio = Math.round((counts.cook / days.length) * 100);
-  const avgCal = Math.round(days.reduce((s, d) => s + (d.calories || 0), 0) / days.length);
+  const avgCal = Math.round(days.reduce((s, d) => s + resolvePerServingMacros(d, d.ingredients).calories, 0) / days.length);
   const goalLabel = healthGoal?.trim() || "Balanced family eating";
 
   return [
@@ -115,7 +116,7 @@ function computeFactorDetails(
   if (consecutiveRepeats > 0) varietyAdj -= consecutiveRepeats * 3;
 
   // 4. Calorie balance & health goal
-  const cals = days.map(d => d.calories || 0).filter(c => c > 0);
+  const cals = days.map(d => resolvePerServingMacros(d, d.ingredients).calories).filter(c => c > 0);
   const avgCal = cals.length ? Math.round(cals.reduce((a, b) => a + b, 0) / cals.length) : 0;
   let calAdj = 0;
   if (cals.length >= 3) {

@@ -57,6 +57,13 @@
       "when": 1796265896231,
       "tag": "0007_atomic_scheduled_push_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796354652444,
+      "tag": "0008_household_uniqueness_and_logged_dinners",
+      "breakpoints": true
     }
   ]
 }

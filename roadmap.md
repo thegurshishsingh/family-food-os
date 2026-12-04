@@ -24,3 +24,10 @@
 - [ ] Match managed private scheduler authentication and replace the legacy job command.
 - [ ] Atomically reserve household/day/slot sends to prevent retries or overlapping calls from duplicating reminders or exceeding two per day.
 - [ ] Test, deploy, verify a scheduled HTTP response, and commit.
+
+# Tester fixes and reminder completion
+- [ ] Finish scheduler auth, verify scheduled 200, and retain atomic limits.
+- [ ] Prevent household reload races and error redirects; enforce one household per owner.
+- [ ] Count rated dinners consistently across progress, streaks, recap, pushes, and retention.
+- [ ] Audit per-serving nutrition and report tester's displayed plan week without changing dates.
+- [ ] Run all tests, check build, deploy both functions, and commit.
