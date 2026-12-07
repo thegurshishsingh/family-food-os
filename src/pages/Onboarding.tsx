@@ -13,7 +13,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { parseBudgetInput } from "@/lib/budget";
 import { CHILD_AGE_BANDS, syncChildAgeBandSlots } from "@/lib/childAgeBands";
 import { trackEvent } from "@/lib/analytics";
-import { buildFastFirstPlanSetup } from "@/lib/fastFirstPlan";
+import { buildFastFirstPlanSetup, buildWeekendFollowUpPlanSetup } from "@/lib/fastFirstPlan";
 import { getLocalDateString } from "@/lib/weekDates";
 import { createHouseholdIfMissing, findHousehold } from "@/lib/householdLoad";
 
@@ -179,11 +179,14 @@ const Onboarding = () => {
       setProgressStage("Picking dinners for your week");
       const jsDay = new Date().getDay();
       const todayDow = jsDay === 0 ? 6 : jsDay - 1;
-      const { apiSetup } = buildFastFirstPlanSetup({
+      const planDefaults = {
         todayDow,
         takeoutFrequency: takeoutFreq,
         savedMealNames: savedMeals.map((m) => m.name),
-      });
+      };
+      const { apiSetup } = buildFastFirstPlanSetup(planDefaults);
+      const localDate = getLocalDateString();
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
       const stageTimer = window.setTimeout(() => {
         setProgressStage("Building recipes and your grocery list");
@@ -193,8 +196,8 @@ const Onboarding = () => {
         const { data: planRes, error: genError } = await supabase.functions.invoke("generate-meal-plan", {
           body: {
             household_id: household.id,
-            local_date: getLocalDateString(),
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            local_date: localDate,
+            timezone,
             setup: apiSetup,
           },
         });
@@ -208,6 +211,32 @@ const Onboarding = () => {
           created_at: new Date().toISOString(),
           source: "auto_after_onboarding",
         });
+
+        const nextWeekSetup = buildWeekendFollowUpPlanSetup(planDefaults);
+        if (nextWeekSetup) {
+          void supabase.functions.invoke("generate-meal-plan", {
+            body: {
+              household_id: household.id,
+              local_date: localDate,
+              timezone,
+              setup: nextWeekSetup.apiSetup,
+            },
+          }).then(({ data, error }) => {
+            if (error || !data?.success) {
+              console.error("[onboarding] automatic next-week plan failed:", error || data);
+              return;
+            }
+            void trackEvent("first_plan_created", {
+              household_id: household.id,
+              plan_id: data.plan_id ?? null,
+              created_at: new Date().toISOString(),
+              source: "auto_next_week_after_weekend_onboarding",
+            });
+          }).catch((error) => {
+            console.error("[onboarding] automatic next-week plan failed:", error);
+          });
+        }
+
         navigate("/planner", { replace: true, state: { firstPlanReady: true } });
       } catch (genErr) {
         window.clearTimeout(stageTimer);

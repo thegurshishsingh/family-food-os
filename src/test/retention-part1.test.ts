@@ -13,7 +13,7 @@ import {
   formatTomorrowLine,
   revertReshuffleOnDays,
 } from "@/lib/reshuffle";
-import { buildFastFirstPlanSetup } from "@/lib/fastFirstPlan";
+import { buildFastFirstPlanSetup, buildWeekendFollowUpPlanSetup } from "@/lib/fastFirstPlan";
 import { deriveCheckInOutcome } from "@/lib/checkInOutcome";
 import type { PlanDay } from "@/components/planner/types";
 
@@ -274,6 +274,23 @@ describe("fast first plan defaults and check-in outcomes", () => {
     expect(wednesday.setupData.partialWeek).toEqual({ startDay: 2, dayCount: 5 });
     expect(wednesday.setupData.dineOutDays).toEqual([]);
     expect(wednesday.setupData.takeoutDays).toEqual([4]);
+  });
+
+  it("requests a next-week full plan only after Saturday or Sunday onboarding", () => {
+    for (const todayDow of [5, 6]) {
+      const setup = buildWeekendFollowUpPlanSetup({ todayDow, takeoutFrequency: 2, savedMealNames: ["Tacos"] });
+      expect(setup).not.toBeNull();
+      expect(setup!.setupData.partialWeek).toBeUndefined();
+      expect(setup!.apiSetup.partial_week).toBeUndefined();
+      expect(setup!.apiSetup.is_replan).toBe(false);
+      expect(setup!.setupData.takeoutDays).toEqual([4, 5]);
+      expect(setup!.setupData.leftoverDays).toHaveLength(1);
+      expect(setup!.setupData.lockedSavedMeals).toEqual(["Tacos"]);
+    }
+
+    for (const todayDow of [0, 1, 2, 3, 4]) {
+      expect(buildWeekendFollowUpPlanSetup({ todayDow, takeoutFrequency: 2 })).toBeNull();
+    }
   });
 
   it("maps all 5 one-tap check-in options to valid DB outcomes", () => {

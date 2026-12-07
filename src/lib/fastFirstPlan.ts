@@ -99,3 +99,11 @@ export function buildFastFirstPlanSetup(input: FastFirstPlanInput): {
 
   return { setupData, apiSetup };
 }
+
+/** Weekend onboarding also prepares the upcoming full week without changing tonight's partial plan. */
+export function buildWeekendFollowUpPlanSetup(
+  input: FastFirstPlanInput,
+): ReturnType<typeof buildFastFirstPlanSetup> | null {
+  if (input.todayDow !== 5 && input.todayDow !== 6) return null;
+  return buildFastFirstPlanSetup({ ...input, todayDow: 0 });
+}
