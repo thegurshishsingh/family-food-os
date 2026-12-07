@@ -40,6 +40,9 @@ import { loggedDinnerDayIds } from "@/lib/loggedDinners";
 import { buildFastFirstPlanSetup } from "@/lib/fastFirstPlan";
 import { getOneTapPlanCase, type OneTapPlanCase } from "@/lib/nextWeekOneTap";
 import NextWeekOneTapCard from "@/components/planner/NextWeekOneTapCard";
+import WeekRecapCard from "@/components/planner/WeekRecapCard";
+import { useWeekRecap } from "@/hooks/useWeekRecap";
+import { addDaysToDateString } from "@/lib/weekDates";
 
 type PlanType = "full_week" | "partial_week" | null;
 
@@ -92,6 +95,7 @@ const Planner = () => {
   const [firstPlanFallbackNotice, setFirstPlanFallbackNotice] = useState(false);
   const [carriedMeals, setCarriedMeals] = useState<{ id: string; meal_name: string }[]>([]);
   const [retroCheckinDay, setRetroCheckinDay] = useState<PlanDay | null>(null);
+  const { recap: weekRecap, weekStart: recapWeekStart, dismiss: dismissRecap } = useWeekRecap(household?.id, checkedInDays);
 
   // Smart week detection state
   const [showPlanTypeChooser, setShowPlanTypeChooser] = useState(false);
@@ -197,7 +201,7 @@ const Planner = () => {
     return planWeekStart >= mondayStr;
   };
 
-  const loadPlan = async () => {
+  const loadPlan = async (requestedWeek?: string) => {
     if (!household) return;
     // Calculate this week's Monday string
     const now = new Date();
@@ -226,7 +230,7 @@ const Planner = () => {
       .from("weekly_plans")
       .select("*")
       .eq("household_id", household.id)
-      .eq("week_start", thisMondayStr)
+      .eq("week_start", requestedWeek ?? thisMondayStr)
       .order("created_at", { ascending: false })
       .limit(1);
 
@@ -620,6 +624,15 @@ const Planner = () => {
 
   const handleDragEnd = () => { setDraggedDayId(null); setDragOverDayId(null); };
 
+  const generateOneTapPlan = (planCase: OneTapPlanCase) => {
+    const { setupData } = buildFastFirstPlanSetup({
+      todayDow: planCase === "upcoming_week" ? 0 : actualTodayDow,
+      takeoutFrequency: preferences?.preferred_takeout_frequency ?? 0,
+      savedMealNames: savedMealsList.map((meal) => meal.meal_name),
+    });
+    void generatePlan(setupData, false, planCase);
+  };
+
   if (loading || hhLoading) {
     return <PlannerSkeleton />;
   }
@@ -653,19 +666,19 @@ const Planner = () => {
           }
         />
 
-        {showOneTapCard && oneTapCase && (
+        {weekRecap && (
+          <WeekRecapCard recap={weekRecap.recap} nextWeekReady={weekRecap.nextWeekReady}
+            generating={generating} onDismiss={dismissRecap}
+            onPlan={() => generateOneTapPlan("upcoming_week")}
+            onView={() => { if (recapWeekStart) void loadPlan(addDaysToDateString(recapWeekStart, 7)); }} />
+        )}
+
+        {showOneTapCard && oneTapCase && !(weekRecap && actualTodayDow === 6) && (
           <NextWeekOneTapCard
             planCase={oneTapCase}
             todayDow={actualTodayDow}
             generating={generating}
-            onPlan={() => {
-              const { setupData } = buildFastFirstPlanSetup({
-                todayDow: oneTapCase === "upcoming_week" ? 0 : actualTodayDow,
-                takeoutFrequency: preferences?.preferred_takeout_frequency ?? 0,
-                savedMealNames: savedMealsList.map((meal) => meal.meal_name),
-              });
-              void generatePlan(setupData, false, oneTapCase);
-            }}
+            onPlan={() => generateOneTapPlan(oneTapCase)}
             onAdjust={() => {
               setAdjustingOneTap(oneTapCase);
               if (oneTapCase === "upcoming_week") {

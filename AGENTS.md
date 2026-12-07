@@ -9,3 +9,4 @@
 - Gate household access on a completed load for the current user ID, preserve query errors, and enforce owner uniqueness; auth refreshes must not look like missing onboarding.
 - Read dinner coverage through the security-invoker logged_dinners view for streaks, recap, and admin retention, merging ratings with check-ins by plan date; all surfaces must count the same dinner once.
 - Reuse fast first-plan defaults for one-tap planner generation and decide eligibility using the real local weekday, not the selected focus day; this keeps upcoming full weeks and current partial weeks aligned with onboarding.
+- Compute Sunday/Monday recaps from deduplicated logged dinners and the latest plan per historical week; share the planner's one-tap handler and report patterns without promising unverified generator behavior.
