@@ -37,6 +37,9 @@ import { toPossessive } from "@/lib/possessive";
 import { PlannerSkeleton } from "@/components/PageSkeletons";
 import { trackEvent } from "@/lib/analytics";
 import { loggedDinnerDayIds } from "@/lib/loggedDinners";
+import { buildFastFirstPlanSetup } from "@/lib/fastFirstPlan";
+import { getOneTapPlanCase, type OneTapPlanCase } from "@/lib/nextWeekOneTap";
+import NextWeekOneTapCard from "@/components/planner/NextWeekOneTapCard";
 
 type PlanType = "full_week" | "partial_week" | null;
 
@@ -80,6 +83,9 @@ const Planner = () => {
   const [customPreviewMeal, setCustomPreviewMeal] = useState<MealSuggestion | null>(null);
   const [reorderSheetOpen, setReorderSheetOpen] = useState(false);
   const [needsNewPlan, setNeedsNewPlan] = useState(false);
+  const [hasAnyPriorPlan, setHasAnyPriorPlan] = useState(false);
+  const [hasNextWeekPlan, setHasNextWeekPlan] = useState(false);
+  const [adjustingOneTap, setAdjustingOneTap] = useState<OneTapPlanCase | null>(null);
   const [showReplanSetup, setShowReplanSetup] = useState(false);
   const [showReplanConfirm, setShowReplanConfirm] = useState(false);
   const [generationMessage, setGenerationMessage] = useState("");
@@ -200,6 +206,20 @@ const Planner = () => {
     const thisMonday = new Date(now);
     thisMonday.setDate(now.getDate() + diffNow);
     const thisMondayStr = `${thisMonday.getFullYear()}-${String(thisMonday.getMonth() + 1).padStart(2, "0")}-${String(thisMonday.getDate()).padStart(2, "0")}`;
+    const nextMonday = new Date(thisMonday);
+    nextMonday.setDate(nextMonday.getDate() + 7);
+    const { data: planHistory, error: historyError } = await supabase
+      .from("weekly_plans")
+      .select("week_start")
+      .eq("household_id", household.id);
+    if (historyError) {
+      toast({ variant: "destructive", title: "Could not load plans", description: historyError.message });
+      setLoading(false);
+      return;
+    }
+    const hadPlan = (planHistory?.length ?? 0) > 0;
+    setHasAnyPriorPlan(hadPlan);
+    setHasNextWeekPlan(planHistory?.some((p) => p.week_start === getLocalDateString(nextMonday)) ?? false);
 
     // First try to find a plan for exactly this week
     let { data: plans } = await supabase
@@ -230,7 +250,7 @@ const Planner = () => {
         setNeedsNewPlan(true);
         setPlan(null);
         setDays([]);
-        triggerSmartWeekDetection();
+        if (!hadPlan) triggerSmartWeekDetection();
         setLoading(false);
         return;
       }
@@ -268,7 +288,9 @@ const Planner = () => {
       }
     } else {
       setNeedsNewPlan(true);
-      triggerSmartWeekDetection();
+      setPlan(null);
+      setDays([]);
+      if (!hadPlan) triggerSmartWeekDetection();
     }
     setLoading(false);
   };
@@ -353,8 +375,8 @@ const Planner = () => {
     }
   };
 
-  const generatePlan = async (setupData?: PlanSetupData, isReplan?: boolean) => {
-    if (!household) return;
+  const generatePlan = async (setupData?: PlanSetupData, isReplan?: boolean, oneTapCase?: OneTapPlanCase) => {
+    if (!household || generating) return;
     setGenerating(true);
     try {
       const body: any = {
@@ -380,8 +402,15 @@ const Planner = () => {
       }
       const { data, error } = await supabase.functions.invoke("generate-meal-plan", { body });
       if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || "Could not generate your plan");
 
-      if (!plan) {
+      if (oneTapCase) {
+        void trackEvent("plan_created_one_tap", {
+          household_id: household.id,
+          plan_id: data.plan_id,
+          case: oneTapCase,
+        });
+      } else if (!plan) {
         void trackEvent("first_plan_created", {
           household_id: household.id,
           plan_id: data?.plan_id ?? null,
@@ -392,7 +421,9 @@ const Planner = () => {
       setFirstPlanFallbackNotice(false);
 
       // Build generation message
-      if (setupData?.partialWeek) {
+      if (oneTapCase === "upcoming_week") {
+        setGenerationMessage("Next week is ready. It starts Monday.");
+      } else if (setupData?.partialWeek) {
         setGenerationMessage(`Your ${setupData.partialWeek.dayCount}-day plan is ready. Quick meals to get you through the week.`);
       } else if (setupData) {
         const counts = countSetupNights({
@@ -411,7 +442,8 @@ const Planner = () => {
       }
 
       await Promise.all([loadPlan(), refreshHousehold(), loadCarriedMeals()]);
-      toast({ title: "Your week is ready", description: setupData?.partialWeek ? "Your plan for the rest of the week is ready." : "Your weekly meal plan is ready." });
+      setAdjustingOneTap(null);
+      toast({ title: oneTapCase === "upcoming_week" ? "Next week is ready. It starts Monday." : "Your week is ready", description: oneTapCase === "upcoming_week" ? undefined : setupData?.partialWeek ? "Your plan for the rest of the week is ready." : "Your weekly meal plan is ready." });
     } catch (err: any) {
       toast({ variant: "destructive", title: "Generation failed", description: err.message });
     } finally {
@@ -594,6 +626,14 @@ const Planner = () => {
 
   const planIsCurrentWeek = plan ? isPlanCurrentWeek(plan.week_start) : false;
   const planIsFutureWeek = plan ? isPlanFutureWeek(plan.week_start) : false;
+  const oneTapCase = getOneTapPlanCase({
+    todayDow: actualTodayDow,
+    hasCurrentWeekPlan: planIsCurrentWeek,
+    hasNextWeekPlan,
+    hasAnyPriorPlan,
+  });
+  const showOneTapCard = oneTapCase && (oneTapCase === "upcoming_week" || needsNewPlan)
+    && !adjustingOneTap && !showReplanSetup;
 
   return (
     <AppLayout>
@@ -612,6 +652,30 @@ const Planner = () => {
             ) : undefined
           }
         />
+
+        {showOneTapCard && oneTapCase && (
+          <NextWeekOneTapCard
+            planCase={oneTapCase}
+            todayDow={actualTodayDow}
+            generating={generating}
+            onPlan={() => {
+              const { setupData } = buildFastFirstPlanSetup({
+                todayDow: oneTapCase === "upcoming_week" ? 0 : actualTodayDow,
+                takeoutFrequency: preferences?.preferred_takeout_frequency ?? 0,
+                savedMealNames: savedMealsList.map((meal) => meal.meal_name),
+              });
+              void generatePlan(setupData, false, oneTapCase);
+            }}
+            onAdjust={() => {
+              setAdjustingOneTap(oneTapCase);
+              if (oneTapCase === "upcoming_week") {
+                setShowReplanSetup(true);
+              } else {
+                triggerSmartWeekDetection();
+              }
+            }}
+          />
+        )}
 
         {/* Meal search — find any recipe and add it to a chosen day */}
         {plan && household && days.length > 0 && (
@@ -688,7 +752,7 @@ const Planner = () => {
         {((needsNewPlan && !plan && selectedPlanType) || showReplanSetup) ? (
           <div className="mb-6">
     <WeeklyPlanSetup
-              onGenerate={(data) => { setShowReplanSetup(false); generatePlan(data, showReplanSetup); }}
+              onGenerate={(data) => { setShowReplanSetup(false); generatePlan(data, showReplanSetup && adjustingOneTap !== "upcoming_week"); }}
               generating={generating}
               householdName={household?.name}
               savedMeals={savedMealsList}
