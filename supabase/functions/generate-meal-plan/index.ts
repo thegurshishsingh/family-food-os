@@ -3,7 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { computeRealityScore } from "../_shared/realityScore.ts";
 import { computeLearningInsights, renderInsightsForPrompt } from "../_shared/learningModel.ts";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
-import { computePlanWeekStart, resolveUserLocalDate } from "../_shared/weekDates.ts";
+import { addDaysToDateString, computePlanWeekStart, getMondayForDate, resolveUserLocalDate } from "../_shared/weekDates.ts";
+import { decideWeekReplace, resolveTargetWeekStart, restrictSetupToDays } from "../_shared/weekReplace.ts";
 import { buildGroceryListFromDays } from "../_shared/groceryBuilder.ts";
 
 const corsHeaders = {
@@ -35,7 +36,8 @@ serve(async (req) => {
     } = await userClient.auth.getUser();
     if (authError || !user) throw new Error("Unauthorized");
 
-    const { household_id, setup, local_date, timezone } = await req.json();
+    const { household_id, setup: rawSetup, local_date, timezone, replace_confirmed } = await req.json();
+    let setup = rawSetup;
     if (!household_id) throw new Error("household_id required");
 
     const { data: household } = await supabaseClient
@@ -45,6 +47,86 @@ serve(async (req) => {
       .eq("owner_id", user.id)
       .single();
     if (!household) throw new Error("Household not found");
+
+    // Determine week_start from the user's local date (never server UTC).
+    // A full-week plan generated on a Monday is for the current week, unless the
+    // request explicitly targets next week.
+    const isReplan = setup?.is_replan === true;
+    const userLocalDate = resolveUserLocalDate(local_date, timezone);
+    const currentMonday = getMondayForDate(userLocalDate);
+    const monday = resolveTargetWeekStart(
+      currentMonday,
+      computePlanWeekStart(userLocalDate, { isPartialWeek: setup?.partial_week?.startDay !== undefined, isReplan }),
+      setup?.target_week,
+      addDaysToDateString,
+    );
+
+    // Never silently destroy a week that already has logged dinners.
+    const { data: existingPlan } = await supabaseClient
+      .from("weekly_plans")
+      .select("id")
+      .eq("household_id", household_id)
+      .eq("week_start", monday)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    let existingPlanDays: any[] = [];
+    const loggedDayIdx: number[] = [];
+    if (existingPlan) {
+      const { data: epd, error: epdError } = await supabaseClient.from("plan_days").select("*").eq("plan_id", existingPlan.id);
+      if (epdError) throw epdError;
+      existingPlanDays = epd || [];
+      const dayIdToDow = new Map<string, number>(existingPlanDays.map((d: any) => [d.id, d.day_of_week]));
+      const dayIds = [...dayIdToDow.keys()];
+      const weekEnd = addDaysToDateString(monday, 6);
+      const [byDate, byDay] = await Promise.all([
+        supabaseClient.from("logged_dinners").select("plan_day_id, plan_date").eq("household_id", household_id).gte("plan_date", monday).lte("plan_date", weekEnd),
+        dayIds.length
+          ? supabaseClient.from("logged_dinners").select("plan_day_id, plan_date").eq("household_id", household_id).in("plan_day_id", dayIds)
+          : Promise.resolve({ data: [], error: null } as any),
+      ]);
+      // Fail closed: if history cannot be read, do not risk deleting it.
+      if (byDate.error) throw byDate.error;
+      if (byDay.error) throw byDay.error;
+      for (const row of [...(byDate.data || []), ...(byDay.data || [])]) {
+        if (row.plan_day_id && dayIdToDow.has(row.plan_day_id)) {
+          loggedDayIdx.push(dayIdToDow.get(row.plan_day_id)!);
+        } else if (row.plan_date) {
+          for (let i = 0; i <= 6; i++) if (addDaysToDateString(monday, i) === row.plan_date) loggedDayIdx.push(i);
+        }
+      }
+    }
+    let todayIdx = -1;
+    for (let i = 0; i <= 13; i++) if (addDaysToDateString(monday, i) === userLocalDate) todayIdx = i;
+    const weekDecision = decideWeekReplace({
+      existingDays: existingPlanDays.map((d: any) => d.day_of_week),
+      loggedDays: loggedDayIdx,
+      todayIdx,
+      replaceConfirmed: replace_confirmed === true,
+      hasExistingPlan: !!existingPlan,
+    });
+    if (weekDecision.action === "conflict" || weekDecision.action === "nothing_ahead") {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          conflict: weekDecision.action === "conflict" ? "week_has_history" : "nothing_left_to_plan",
+          week_start: monday,
+          logged_count: weekDecision.loggedCount,
+        }),
+        { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+    const replaceRest = weekDecision.action === "replace_rest" ? weekDecision : null;
+    if (replaceRest) {
+      const first = replaceRest.regenerateDays[0];
+      setup = {
+        ...restrictSetupToDays(setup || {}, replaceRest.regenerateDays),
+        partial_week: { startDay: first, dayCount: 7 - first },
+      };
+    }
+    const keptPlanDays = replaceRest
+      ? existingPlanDays.filter((d: any) => replaceRest.keepDays.includes(d.day_of_week))
+      : [];
     if (lovableApiKey) {
       const allowance = await reserveAI(userClient, "plan");
       if (allowance instanceof Response) return allowance;
@@ -57,12 +139,7 @@ serve(async (req) => {
       .eq("household_id", household_id)
       .single();
 
-    // Determine week_start from the user's local date (never server UTC).
-    // A full-week plan generated on a Monday is for the current week.
     const isPartialWeek = setup?.partial_week?.startDay !== undefined;
-    const isReplan = setup?.is_replan === true;
-    const userLocalDate = resolveUserLocalDate(local_date, timezone);
-    const monday = computePlanWeekStart(userLocalDate, { isPartialWeek, isReplan });
     const householdServings = Math.max(1, (Number(household.num_adults) || 0) + (Number(household.num_children) || 0));
 
     const { data: context } = await supabaseClient
@@ -208,7 +285,9 @@ serve(async (req) => {
       learningBlock;
 
     // Determine which days to generate
-    const daysToGenerate = isPartialWeek
+    const daysToGenerate = replaceRest
+      ? replaceRest.regenerateDays
+      : isPartialWeek
       ? Array.from({ length: setup.partial_week.dayCount }, (_, i) => setup.partial_week.startDay + i)
       : [0, 1, 2, 3, 4, 5, 6];
 
@@ -438,7 +517,9 @@ Return ONLY valid JSON, no markdown.`;
 
     // Normalize every day's ingredients to household servings and compute per-serving macros
     // BEFORE scoring and saving, so recipe view, nutrition, Reality Score, and groceries share one source of truth.
-    const normalizedDays = (planData.days || []).map((d: any) => {
+    const normalizedDays = (planData.days || [])
+      .filter((d: any) => !replaceRest || replaceRest.regenerateDays.includes(Number(d.day_of_week)))
+      .map((d: any) => {
       const isCookable = d.meal_mode === "cook" || d.meal_mode === "emergency";
       const scaledIngredients = isCookable && Array.isArray(d.ingredients) && d.ingredients.length > 0
         ? ensureHouseholdServingsIngredients(d.ingredients, householdServings)
@@ -460,7 +541,7 @@ Return ONLY valid JSON, no markdown.`;
     });
 
     const computed = computeRealityScore({
-      days: normalizedDays,
+      days: [...keptPlanDays, ...normalizedDays].sort((a: any, b: any) => a.day_of_week - b.day_of_week),
       household: {
         num_adults: household.num_adults,
         num_children: household.num_children,
@@ -483,20 +564,48 @@ Return ONLY valid JSON, no markdown.`;
     const finalMessage = computed.message;
 
     // Save plan to database
-    await supabaseClient.from("weekly_plans").delete().eq("household_id", household_id).eq("week_start", monday);
+    let newPlan: any;
+    if (replaceRest && existingPlan) {
+      // Keep the plan row, every day up to today and every logged dinner.
+      // Only the days still ahead are removed; check-ins and ratings are never deleted.
+      const { data: updatedPlan, error: updateError } = await supabaseClient
+        .from("weekly_plans")
+        .update({ context_id: context?.id || null, reality_score: computed.score, reality_message: finalMessage })
+        .eq("id", existingPlan.id)
+        .select()
+        .single();
+      if (updateError) throw updateError;
+      newPlan = updatedPlan;
+      const { error: dayDeleteError } = await supabaseClient
+        .from("plan_days")
+        .delete()
+        .eq("plan_id", existingPlan.id)
+        .in("day_of_week", replaceRest.regenerateDays);
+      if (dayDeleteError) throw dayDeleteError;
+      await supabaseClient
+        .from("grocery_items")
+        .delete()
+        .eq("plan_id", existingPlan.id)
+        .eq("source", "plan")
+        .or("is_checked.is.null,is_checked.eq.false");
+    } else {
+      // Only reached when the week has no logged dinners (see decideWeekReplace).
+      await supabaseClient.from("weekly_plans").delete().eq("household_id", household_id).eq("week_start", monday);
 
-    const { data: newPlan, error: planError } = await supabaseClient
-      .from("weekly_plans")
-      .insert({
-        household_id,
-        context_id: context?.id || null,
-        week_start: monday,
-        reality_score: computed.score,
-        reality_message: finalMessage,
-      })
-      .select()
-      .single();
-    if (planError) throw planError;
+      const { data: insertedPlan, error: planError } = await supabaseClient
+        .from("weekly_plans")
+        .insert({
+          household_id,
+          context_id: context?.id || null,
+          week_start: monday,
+          reality_score: computed.score,
+          reality_message: finalMessage,
+        })
+        .select()
+        .single();
+      if (planError) throw planError;
+      newPlan = insertedPlan;
+    }
 
     const dayInserts = normalizedDays.map((d: any) => ({
         plan_id: newPlan.id,
@@ -520,7 +629,7 @@ Return ONLY valid JSON, no markdown.`;
 
     // Build grocery list directly from the same household-servings ingredients on plan_days
     const derivedGroceries = buildGroceryListFromDays(dayInserts);
-    const groceriesToInsert = derivedGroceries.length > 0 ? derivedGroceries : (planData.grocery_items || []);
+    const groceriesToInsert = derivedGroceries.length > 0 ? derivedGroceries : (replaceRest ? [] : (planData.grocery_items || []));
     if (groceriesToInsert.length) {
       const groceryInserts = groceriesToInsert.map((g: any) => ({
         plan_id: newPlan.id,

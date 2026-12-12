@@ -11,6 +11,16 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ArrowRight, ArrowLeft, ChefHat, Loader2, X, Plus, Sparkles, Leaf } from "lucide-react";
 import { DAYS } from "./types";
 import { countSetupNights } from "@/lib/nightCounts";
@@ -28,6 +38,15 @@ export interface PlanSetupData {
   savedMealDayAssignments: Record<string, number>;
   weekContextTags: string[];
   partialWeek?: { startDay: number; dayCount: number };
+  /** Set only when a plan already exists for this week. */
+  weekTarget?: "next_week" | "replace_rest";
+}
+
+export interface ExistingWeekInfo {
+  /** Dinners already logged this week (check-in or rating). */
+  loggedCount: number;
+  /** False when no days are left after today. */
+  canReplaceRest: boolean;
 }
 
 export interface SavedMealOption {
@@ -48,6 +67,8 @@ interface WeeklyPlanSetupProps {
   planLabel?: string;
   /** Default takeout night count from household preferences */
   defaultTakeoutCount?: number;
+  /** When a plan already exists for this week, the summary step asks which week to plan. */
+  existingWeek?: ExistingWeekInfo;
 }
 
 const WEEK_CONTEXT_OPTIONS = [
@@ -123,7 +144,9 @@ const getSeasonalData = () => {
 const ALL_STEPS = ["takeout", "dine_out", "leftovers", "saved", "specials", "context", "intensity", "confirm"] as const;
 type Step = typeof ALL_STEPS[number];
 
-const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [], planningDays, planLabel, defaultTakeoutCount = 0 }: WeeklyPlanSetupProps) => {
+const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [], planningDays, planLabel, defaultTakeoutCount = 0, existingWeek }: WeeklyPlanSetupProps) => {
+  const [weekTarget, setWeekTarget] = useState<"next_week" | "replace_rest">("next_week");
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("takeout");
 
@@ -262,6 +285,7 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
       savedMealDayAssignments,
       weekContextTags,
     };
+    if (existingWeek) data.weekTarget = weekTarget;
     if (isPartialWeek && planningDays) {
       data.partialWeek = {
         startDay: planningDays[0],
@@ -766,6 +790,40 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
                 {/* Step: Confirm */}
                 {step === "confirm" && (
                   <div className="space-y-4">
+                    {existingWeek && (
+                      <div className="space-y-2">
+                        <p className="text-xs sm:text-sm text-muted-foreground">You already have a plan for this week.</p>
+                        {([
+                          { value: "next_week" as const, label: "Plan next week", desc: "This week stays exactly as it is.", disabled: false },
+                          {
+                            value: "replace_rest" as const,
+                            label: "Replace the rest of this week",
+                            desc: existingWeek.canReplaceRest
+                              ? "Today and earlier stay as they are. Only the days still ahead change."
+                              : "No days are left after today.",
+                            disabled: !existingWeek.canReplaceRest,
+                          },
+                        ]).map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            disabled={opt.disabled}
+                            aria-pressed={weekTarget === opt.value}
+                            onClick={() => setWeekTarget(opt.value)}
+                            className={`w-full text-left px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl border transition-all disabled:opacity-50
+                              ${weekTarget === opt.value
+                                ? "border-primary bg-primary/10"
+                                : "border-border bg-card hover:border-primary/30"
+                              }`}
+                          >
+                            <p className={`text-xs sm:text-sm font-medium ${weekTarget === opt.value ? "text-primary" : "text-foreground"}`}>
+                              {opt.label}
+                            </p>
+                            <p className="text-[11px] sm:text-xs text-muted-foreground">{opt.desc}</p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div className="bg-muted/40 rounded-xl p-3 sm:p-4 space-y-2">
                       {isPartialWeek && planningDays && (
                         <div className="flex justify-between text-xs sm:text-sm">
@@ -854,7 +912,11 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
               )}
 
               {step === "confirm" ? (
-                <Button onClick={handleGenerate} disabled={generating} className="gap-2 text-xs sm:text-sm">
+                <Button
+                  onClick={() => (existingWeek && weekTarget === "replace_rest" ? setConfirmReplace(true) : handleGenerate())}
+                  disabled={generating}
+                  className="gap-2 text-xs sm:text-sm"
+                >
                   {generating ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -876,6 +938,26 @@ const WeeklyPlanSetup = ({ onGenerate, generating, householdName, savedMeals = [
           </div>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={confirmReplace} onOpenChange={setConfirmReplace}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace the rest of this week?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {existingWeek?.loggedCount === 1
+                ? "1 dinner is already logged this week and will be kept."
+                : `${existingWeek?.loggedCount ?? 0} dinners are already logged this week and will be kept.`}{" "}
+              Today and earlier days stay exactly as they are. Only the days still ahead get new meals.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep this week</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setConfirmReplace(false); handleGenerate(); }}>
+              Replace the rest
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 };

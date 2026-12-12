@@ -37,6 +37,7 @@ import { toPossessive } from "@/lib/possessive";
 import { PlannerSkeleton } from "@/components/PageSkeletons";
 import { trackEvent } from "@/lib/analytics";
 import { loggedDinnerDayIds } from "@/lib/loggedDinners";
+import { planConflictMessage, readPlanConflict } from "@/lib/planConflict";
 import { buildFastFirstPlanSetup } from "@/lib/fastFirstPlan";
 import { getOneTapPlanCase, type OneTapPlanCase } from "@/lib/nextWeekOneTap";
 import NextWeekOneTapCard from "@/components/planner/NextWeekOneTapCard";
@@ -398,14 +399,20 @@ const Planner = () => {
           locked_saved_meals: setupData.lockedSavedMeals,
           saved_meal_day_assignments: setupData.savedMealDayAssignments,
           week_context_tags: setupData.weekContextTags,
-          is_replan: !!isReplan,
+          is_replan: setupData.weekTarget ? setupData.weekTarget === "replace_rest" : !!isReplan,
         };
-        if (setupData.partialWeek) {
+        if (setupData.weekTarget === "next_week") body.setup.target_week = "next";
+        if (setupData.weekTarget === "replace_rest") body.replace_confirmed = true;
+        if (setupData.partialWeek && !setupData.weekTarget) {
           body.setup.partial_week = setupData.partialWeek;
         }
       }
       const { data, error } = await supabase.functions.invoke("generate-meal-plan", { body });
-      if (error) throw error;
+      if (error) {
+        const conflict = await readPlanConflict(error);
+        if (conflict) throw new Error(planConflictMessage(conflict));
+        throw error;
+      }
       if (!data?.success) throw new Error(data?.error || "Could not generate your plan");
 
       if (oneTapCase) {
@@ -425,8 +432,10 @@ const Planner = () => {
       setFirstPlanFallbackNotice(false);
 
       // Build generation message
-      if (oneTapCase === "upcoming_week") {
+      if (oneTapCase === "upcoming_week" || setupData?.weekTarget === "next_week") {
         setGenerationMessage("Next week is ready. It starts Monday.");
+      } else if (setupData?.weekTarget === "replace_rest") {
+        setGenerationMessage("The rest of this week is replanned. Your logged dinners are kept.");
       } else if (setupData?.partialWeek) {
         setGenerationMessage(`Your ${setupData.partialWeek.dayCount}-day plan is ready. Quick meals to get you through the week.`);
       } else if (setupData) {
@@ -447,7 +456,8 @@ const Planner = () => {
 
       await Promise.all([loadPlan(), refreshHousehold(), loadCarriedMeals()]);
       setAdjustingOneTap(null);
-      toast({ title: oneTapCase === "upcoming_week" ? "Next week is ready. It starts Monday." : "Your week is ready", description: oneTapCase === "upcoming_week" ? undefined : setupData?.partialWeek ? "Your plan for the rest of the week is ready." : "Your weekly meal plan is ready." });
+      const nextWeekMade = oneTapCase === "upcoming_week" || setupData?.weekTarget === "next_week";
+      toast({ title: nextWeekMade ? "Next week is ready. It starts Monday." : "Your week is ready", description: nextWeekMade ? undefined : setupData?.weekTarget === "replace_rest" ? "The days still ahead are replanned. Logged dinners are kept." : setupData?.partialWeek ? "Your plan for the rest of the week is ready." : "Your weekly meal plan is ready." });
     } catch (err: any) {
       toast({ variant: "destructive", title: "Generation failed", description: err.message });
     } finally {
@@ -772,6 +782,9 @@ const Planner = () => {
               planningDays={showReplanSetup ? undefined : planningDays}
               planLabel={showReplanSetup ? undefined : planLabel}
               defaultTakeoutCount={preferences?.preferred_takeout_frequency ?? 0}
+              existingWeek={showReplanSetup && plan && planIsCurrentWeek
+                ? { loggedCount: days.filter((d) => checkedInDays.has(d.id)).length, canReplaceRest: actualTodayDow < 6 }
+                : undefined}
             />
           </div>
         ) : null}
