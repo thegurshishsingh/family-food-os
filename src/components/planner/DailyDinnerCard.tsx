@@ -4,7 +4,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
-import { ChefHat, RefreshCw, ShoppingBag, Utensils, Ban, Flame, Check } from "lucide-react";
+import { ChefHat, RefreshCw, ShoppingBag, Utensils, Ban, Flame, Check, Heart, BatteryLow } from "lucide-react";
 import { DAYS, MODE_CONFIG, type PlanDay, type FeedbackType } from "./types";
 import CheckInReward from "./CheckInReward";
 import { deriveCheckInOutcome } from "@/lib/checkInOutcome";
@@ -24,6 +24,15 @@ import {
   type CheckInAction,
   type ReshufflePlan,
 } from "@/lib/reshuffle";
+import {
+  CHECKIN_ACTION_LABELS,
+  actionFromCheckIn,
+  canRevertReshuffle,
+  clearStoredReshuffle,
+  followUpFromCheckIn,
+  loadStoredReshuffle,
+  saveStoredReshuffle,
+} from "@/lib/checkInChange";
 
 const CHECKIN_ACTIONS: {
   value: CheckInAction;
@@ -77,6 +86,8 @@ interface DailyDinnerCardProps {
   checkedIn: boolean;
   yesterdayCheckedIn?: boolean;
   checkedInDays: Set<string>;
+  /** Ratings already saved for this week's days, so a rated dinner is not asked again. */
+  dayFeedback?: Record<string, FeedbackType>;
   onCheckedIn: (dayId: string) => void;
   onFeedback: (day: PlanDay, feedback: FeedbackType) => void;
   onDaysUpdated: (nextDays: PlanDay[]) => void;
@@ -93,6 +104,7 @@ const DailyDinnerCard = ({
   checkedIn,
   yesterdayCheckedIn = true,
   checkedInDays,
+  dayFeedback,
   onCheckedIn,
   onFeedback,
   onDaysUpdated,
@@ -111,7 +123,14 @@ const DailyDinnerCard = ({
   const [loggedAction, setLoggedAction] = useState<CheckInAction | null>(null);
   const [followUpApplied, setFollowUpApplied] = useState<"loved" | "too_hard" | null>(null);
   const [followUpSaving, setFollowUpSaving] = useState(false);
+  const [changingDayId, setChangingDayId] = useState<string | null>(null);
+  const [storedCheckIn, setStoredCheckIn] = useState<{
+    dayId: string;
+    tags: string[];
+    outcome: string | null;
+  } | null>(null);
   const [reshuffleState, setReshuffleState] = useState<{
+    dayId: string;
     plan: ReshufflePlan;
     carriedMealId: string | null;
     undone: boolean;
@@ -132,8 +151,31 @@ const DailyDinnerCard = ({
     }
   }, [allowYesterday, loggingTarget]);
 
-  const activeDay = loggingTarget === "yesterday" && allowYesterday ? yesterdayDay : todayDay;
-  const activeCheckedIn = loggingTarget === "yesterday" && allowYesterday ? yesterdayCheckedIn : checkedIn;
+  const defaultActiveDay = loggingTarget === "yesterday" && allowYesterday ? yesterdayDay : todayDay;
+  const defaultCheckedIn = loggingTarget === "yesterday" && allowYesterday ? yesterdayCheckedIn : checkedIn;
+  // While changing an answer, the five options reopen for that logged day.
+  const changingDay = changingDayId ? days.find((d) => d.id === changingDayId) ?? null : null;
+  const activeDay = changingDay ?? defaultActiveDay;
+  const activeCheckedIn = changingDay ? false : defaultCheckedIn;
+
+  // Load the saved answer for a logged day so it survives a reload.
+  const loggedDayId = defaultCheckedIn ? defaultActiveDay?.id ?? null : null;
+  useEffect(() => {
+    if (!loggedDayId) return;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("evening_checkins")
+        .select("tags, outcome")
+        .eq("plan_day_id", loggedDayId)
+        .maybeSingle();
+      if (cancelled) return;
+      setStoredCheckIn(data ? { dayId: loggedDayId, tags: data.tags ?? [], outcome: data.outcome ?? null } : null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedDayId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -165,10 +207,57 @@ const DailyDinnerCard = ({
       .eq("id", householdId);
   };
 
+  /** Put the plan back as it was before a reshuffle. Returns the restored days, or null if it could not be undone. */
+  const revertReshuffle = async (
+    sourceDayId: string,
+    rPlan: ReshufflePlan,
+    carriedMealId: string | null,
+  ): Promise<PlanDay[] | null> => {
+    if (!canRevertReshuffle(days, rPlan)) return null;
+    const restoreResults = await Promise.all(
+      rPlan.updates.map((u) =>
+        supabase
+          .from("plan_days")
+          .update({
+            meal_mode: u.before.meal_mode,
+            meal_name: u.before.meal_name,
+            meal_description: u.before.meal_description,
+            cuisine_type: u.before.cuisine_type,
+            prep_time_minutes: u.before.prep_time_minutes,
+            calories: u.before.calories,
+            protein_g: u.before.protein_g,
+            carbs_g: u.before.carbs_g,
+            fat_g: u.before.fat_g,
+            fiber_g: u.before.fiber_g,
+            ingredients: u.before.ingredients as any,
+            instructions: u.before.instructions,
+            notes: u.before.notes,
+          })
+          .eq("id", u.dayId),
+      ),
+    );
+    if (restoreResults.some((r) => r.error)) return null;
+
+    if (carriedMealId) {
+      await supabase.from("carried_meals").delete().eq("id", carriedMealId);
+    }
+    clearStoredReshuffle(sourceDayId);
+    const revertedDays = revertReshuffleOnDays(days, rPlan);
+    onDaysUpdated(revertedDays);
+    onCarriedMealsChanged?.();
+    return revertedDays;
+  };
+
   const submitCheckIn = async (action: CheckInAction) => {
     if (!activeDay) return;
     setSelectedAction(action);
     setSaving(true);
+    const isChange = checkedInDays.has(activeDay.id);
+    // A reshuffle caused by the earlier answer for this dinner, if one is still on record.
+    const priorReshuffle =
+      reshuffleState && !reshuffleState.undone && reshuffleState.dayId === activeDay.id
+        ? { plan: reshuffleState.plan, carriedMealId: reshuffleState.carriedMealId }
+        : loadStoredReshuffle(activeDay.id);
 
     const tags = actionToTags(action);
     const effort = actionToEffort(action);
@@ -196,8 +285,22 @@ const DailyDinnerCard = ({
 
     // Automatic reshuffle if a planned cook night was not cooked.
     let updatedDays = days;
-    let appliedReshuffle: { plan: ReshufflePlan; carriedMealId: string | null; undone: boolean } | null = null;
-    const reshuffle = computeReshuffle(days, activeDay.id, action);
+    let appliedReshuffle: { dayId: string; plan: ReshufflePlan; carriedMealId: string | null; undone: boolean } | null = null;
+    let undidReshuffle = false;
+    if (priorReshuffle) {
+      if (action === "cooked_it") {
+        // The dinner was cooked after all: move the meals back where they were.
+        const reverted = await revertReshuffle(activeDay.id, priorReshuffle.plan, priorReshuffle.carriedMealId);
+        if (reverted) {
+          updatedDays = reverted;
+          undidReshuffle = true;
+        }
+      } else {
+        // The meal has already been moved once; keep that move and its Undo.
+        appliedReshuffle = { dayId: activeDay.id, ...priorReshuffle, undone: false };
+      }
+    }
+    const reshuffle = priorReshuffle ? null : computeReshuffle(days, activeDay.id, action);
     if (reshuffle) {
       const updateResults = await Promise.all(
         reshuffle.updates.map((u) =>
@@ -250,13 +353,14 @@ const DailyDinnerCard = ({
         updatedDays = applyReshuffleToDays(days, reshuffle);
         onDaysUpdated(updatedDays);
         onCarriedMealsChanged?.();
-        appliedReshuffle = { plan: reshuffle, carriedMealId, undone: false };
+        appliedReshuffle = { dayId: activeDay.id, plan: reshuffle, carriedMealId, undone: false };
+        saveStoredReshuffle(activeDay.id, { plan: reshuffle, carriedMealId });
       }
     }
 
     const optimistic: CheckInRecord[] = [
       { created_at: new Date().toISOString(), plan_date: planDate, outcome },
-      ...records,
+      ...records.filter((r) => r.plan_date !== planDate),
     ];
     const nextStreak = computeStreak(optimistic);
     void persistFreezeState(nextStreak);
@@ -273,10 +377,21 @@ const DailyDinnerCard = ({
       weekLoggedDows,
     });
     setReshuffleState(appliedReshuffle);
-    setLoggedDay(activeDay);
+    const savedDay = updatedDays.find((d) => d.id === activeDay.id) ?? activeDay;
+    setLoggedDay(savedDay);
     setLoggedAction(action);
     setFollowUpApplied(null);
-    setChangeLine(appliedReshuffle ? appliedReshuffle.plan.summary : defaultChangeLine(action, activeDay));
+    setStoredCheckIn({ dayId: activeDay.id, tags, outcome });
+    setChangingDayId(null);
+    setChangeLine(
+      undidReshuffle
+        ? "Changed to cooked it. Your plan is back as it was."
+        : appliedReshuffle
+          ? appliedReshuffle.plan.summary
+          : isChange
+            ? `Changed to ${CHECKIN_ACTION_LABELS[action].toLowerCase()}.`
+            : defaultChangeLine(action, savedDay),
+    );
     setTomorrowLine(formatTomorrowLine(updatedDays, activeDay.day_of_week));
     setDone(true);
     setSaving(false);
@@ -284,7 +399,8 @@ const DailyDinnerCard = ({
   };
 
   const handleCookFollowUp = async (choice: "loved" | "too_hard") => {
-    if (!loggedDay) return;
+    const target = loggedDay ?? defaultActiveDay;
+    if (!target) return;
     setFollowUpSaving(true);
     const tags = choice === "loved" ? ["cooked_it", "everyone_liked"] : ["cooked_it", "too_much_work"];
     const effort = choice === "loved" ? "easy" : "too_much";
@@ -293,10 +409,11 @@ const DailyDinnerCard = ({
     await supabase
       .from("evening_checkins")
       .update({ tags, effort_level: effort, outcome })
-      .eq("plan_day_id", loggedDay.id);
+      .eq("plan_day_id", target.id);
 
-    onFeedback(loggedDay, choice);
+    onFeedback(target, choice);
     setFollowUpApplied(choice);
+    setStoredCheckIn({ dayId: target.id, tags, outcome });
     setChangeLine(
       choice === "loved"
         ? "Saved to your favourites; it will come back."
@@ -308,44 +425,16 @@ const DailyDinnerCard = ({
   const handleUndoReshuffle = async () => {
     if (!reshuffleState || reshuffleState.undone) return;
     setUndoing(true);
-    const { plan: rPlan, carriedMealId } = reshuffleState;
-
-    const restoreResults = await Promise.all(
-      rPlan.updates.map((u) =>
-        supabase
-          .from("plan_days")
-          .update({
-            meal_mode: u.before.meal_mode,
-            meal_name: u.before.meal_name,
-            meal_description: u.before.meal_description,
-            cuisine_type: u.before.cuisine_type,
-            prep_time_minutes: u.before.prep_time_minutes,
-            calories: u.before.calories,
-            protein_g: u.before.protein_g,
-            carbs_g: u.before.carbs_g,
-            fat_g: u.before.fat_g,
-            fiber_g: u.before.fiber_g,
-            ingredients: u.before.ingredients as any,
-            instructions: u.before.instructions,
-            notes: u.before.notes,
-          })
-          .eq("id", u.dayId),
-      ),
+    const revertedDays = await revertReshuffle(
+      reshuffleState.dayId,
+      reshuffleState.plan,
+      reshuffleState.carriedMealId,
     );
-
-    if (restoreResults.some((r) => r.error)) {
+    if (!revertedDays) {
       toast({ variant: "destructive", title: "Could not undo reshuffle" });
       setUndoing(false);
       return;
     }
-
-    if (carriedMealId) {
-      await supabase.from("carried_meals").delete().eq("id", carriedMealId);
-    }
-
-    const revertedDays = revertReshuffleOnDays(days, rPlan);
-    onDaysUpdated(revertedDays);
-    onCarriedMealsChanged?.();
     setReshuffleState({ ...reshuffleState, undone: true });
     setChangeLine("Reshuffle undone. Your plan is back as it was.");
     if (loggedDay) {
@@ -355,7 +444,7 @@ const DailyDinnerCard = ({
   };
 
   // Reward state stays visible after logging so Undo or follow-ups are always reachable.
-  if (done && reward) {
+  if (done && reward && !changingDay) {
     return (
       <CheckInReward
         streak={reward.streak}
@@ -372,30 +461,75 @@ const DailyDinnerCard = ({
         canUndoReshuffle={Boolean(reshuffleState && !reshuffleState.undone)}
         undoingReshuffle={undoing}
         onUndoReshuffle={handleUndoReshuffle}
+        answerLabel={loggedAction ? CHECKIN_ACTION_LABELS[loggedAction] : null}
+        onChangeAnswer={loggedDay ? () => setChangingDayId(loggedDay.id) : undefined}
       />
     );
   }
 
-  // Already checked in — show completed state.
+  // Already checked in: show the answer given, with a way to change it.
   if (activeCheckedIn && activeDay) {
+    const saved = storedCheckIn?.dayId === activeDay.id ? storedCheckIn : null;
+    const savedAction = saved ? actionFromCheckIn(saved.tags, saved.outcome) : null;
+    const savedFollowUp = followUpApplied ?? (saved ? followUpFromCheckIn(saved.tags) : null);
+    const alreadyRated = Boolean(dayFeedback?.[activeDay.id]);
+    const showFollowUps = savedAction === "cooked_it" && !savedFollowUp && !alreadyRated;
     return (
       <Card className="bg-primary/[0.03] border-primary/10">
         <CardContent className="p-5 sm:p-6">
           <p className="text-sm font-medium text-muted-foreground mb-2">
-            Tonight's dinner
+            {loggingTarget === "yesterday" && allowYesterday ? `Last night (${DAYS[activeDay.day_of_week]})` : "Tonight's dinner"}
           </p>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
             <h2 className="text-lg sm:text-xl font-serif font-semibold text-foreground">
               {activeDay.meal_name}
             </h2>
             <span className="inline-flex items-center gap-1 text-xs text-primary font-medium">
               <Check className="w-3.5 h-3.5" />
-              Logged
+              {savedAction ? CHECKIN_ACTION_LABELS[savedAction] : "Logged"}
             </span>
+            <button
+              type="button"
+              onClick={() => setChangingDayId(activeDay.id)}
+              className="text-xs font-medium text-primary hover:underline underline-offset-2"
+            >
+              Change
+            </button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Dinner logged. Your week is on track.
+            {savedFollowUp === "loved"
+              ? "Loved it. Saved to your favourites."
+              : savedFollowUp === "too_hard"
+                ? "Too much work. Noted for next week."
+                : "Dinner logged. Your week is on track."}
           </p>
+          {showFollowUps && (
+            <div className="flex flex-wrap items-center gap-2 mt-3">
+              <span className="text-xs text-muted-foreground mr-1">Optional:</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={followUpSaving}
+                onClick={() => void handleCookFollowUp("loved")}
+                className="rounded-xl gap-1.5 text-xs h-9"
+              >
+                <Heart className="w-3.5 h-3.5" />
+                Loved it
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={followUpSaving}
+                onClick={() => void handleCookFollowUp("too_hard")}
+                className="rounded-xl gap-1.5 text-xs h-9"
+              >
+                <BatteryLow className="w-3.5 h-3.5" />
+                Too much work
+              </Button>
+            </div>
+          )}
           {streak > 0 && (
             <div className="flex items-center gap-1.5 mt-3">
               <Flame className={`w-3.5 h-3.5 ${streak >= 3 ? "text-primary" : "text-muted-foreground"}`} />
@@ -441,11 +575,22 @@ const DailyDinnerCard = ({
         <CardContent className="p-5 sm:p-6">
           <div className="flex items-center justify-between gap-2 mb-2">
             <p className="text-sm font-medium text-muted-foreground">
-              {loggingTarget === "yesterday" && allowYesterday
-                ? `Last night (${DAYS[activeDay.day_of_week]})`
-                : "Tonight's dinner"}
+              {changingDay
+                ? `Change your answer (${DAYS[activeDay.day_of_week]})`
+                : loggingTarget === "yesterday" && allowYesterday
+                  ? `Last night (${DAYS[activeDay.day_of_week]})`
+                  : "Tonight's dinner"}
             </p>
-            {allowYesterday && todayDay && (
+            {changingDay && (
+              <button
+                type="button"
+                onClick={() => setChangingDayId(null)}
+                className="text-xs font-medium text-primary hover:underline underline-offset-2"
+              >
+                Cancel
+              </button>
+            )}
+            {!changingDay && allowYesterday && todayDay && (
               <button
                 type="button"
                 onClick={() => setLoggingTarget(loggingTarget === "yesterday" ? "today" : "yesterday")}
@@ -467,7 +612,9 @@ const DailyDinnerCard = ({
           )}
 
           <p className="text-xs text-muted-foreground mb-4">
-            {loggingTarget === "yesterday" && allowYesterday
+            {changingDay
+              ? "Pick what actually happened. Your streak stays the same."
+              : loggingTarget === "yesterday" && allowYesterday
               ? "Still open until noon. Tap what actually happened."
               : "Every option counts the same. Tap what actually happened."}
           </p>

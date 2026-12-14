@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { formatWeekRange } from "@/lib/weekDates";
+import { mealRatingLabel } from "@/lib/checkInChange";
 import { countPlanNights } from "@/lib/nightCounts";
 import { PlanHistorySkeleton } from "@/components/PageSkeletons";
 import { DAYS, MODE_CONFIG, type PlanDay, type WeeklyPlan } from "@/components/planner/types";
@@ -53,7 +54,8 @@ const FEEDBACK_CONFIG: Record<string, { label: string; icon: typeof Heart; color
 };
 
 const FeedbackCard = ({ entry }: { entry: FeedbackEntry }) => {
-  const config = FEEDBACK_CONFIG[entry.feedback] || FEEDBACK_CONFIG.okay;
+  // An entry without a recognised rating is shown as cooked, never as an "Okay" rating.
+  const config = FEEDBACK_CONFIG[entry.feedback] || { label: mealRatingLabel(entry.feedback), icon: CheckCircle2, color: "text-muted-foreground" };
   const Icon = config.icon;
 
   return (

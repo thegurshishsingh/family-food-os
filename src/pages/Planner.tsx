@@ -850,6 +850,7 @@ const Planner = () => {
                 return yd ? checkedInDays.has(yd.id) : true;
               })()}
               checkedInDays={checkedInDays}
+              dayFeedback={dayFeedback}
               onCheckedIn={(dayId) => setCheckedInDays((prev) => new Set([...prev, dayId]))}
               onFeedback={submitFeedback}
               onDaysUpdated={(nextDays) => setDays(nextDays)}

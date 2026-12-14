@@ -35,6 +35,9 @@ interface CheckInRewardProps {
   canUndoReshuffle?: boolean;
   undoingReshuffle?: boolean;
   onUndoReshuffle?: () => void;
+  /** The answer just logged, shown with a link to change it. */
+  answerLabel?: string | null;
+  onChangeAnswer?: () => void;
 }
 
 /**
@@ -57,6 +60,8 @@ const CheckInReward = ({
   canUndoReshuffle = false,
   undoingReshuffle = false,
   onUndoReshuffle,
+  answerLabel = null,
+  onChangeAnswer,
 }: CheckInRewardProps) => {
   const milestone = crossedStreakMilestone(previousStreak, streak.current);
   const loggedDowSet = new Set(weekLoggedDows ?? []);
@@ -163,6 +168,19 @@ const CheckInReward = ({
                 Too much work
               </Button>
             </div>
+          )}
+
+          {answerLabel && onChangeAnswer && (
+            <p className="text-xs text-muted-foreground">
+              Logged as {answerLabel.toLowerCase()}.{" "}
+              <button
+                type="button"
+                onClick={onChangeAnswer}
+                className="font-medium text-primary hover:underline underline-offset-2"
+              >
+                Change
+              </button>
+            </p>
           )}
 
           {/* Plain streak line + week's 7 dots */}
