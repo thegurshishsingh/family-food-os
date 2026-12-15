@@ -3,7 +3,7 @@ import { Flame, Target, ChefHat, Truck, Utensils } from "lucide-react";
 import type { PlanDay } from "./types";
 import { roundNutrition } from "@/lib/nutritionFormat";
 import { countPlanNights } from "@/lib/nightCounts";
-import { resolvePerServingMacros } from "@/lib/nutrition";
+import { sumPerServingMacros } from "@/lib/nutrition";
 
 interface WeeklySummaryProps {
   days: PlanDay[];
@@ -13,7 +13,7 @@ interface WeeklySummaryProps {
 const WeeklySummary = ({ days, healthGoal }: WeeklySummaryProps) => {
   if (days.length === 0) return null;
 
-  const totalCals = days.reduce((s, d) => s + resolvePerServingMacros(d, d.ingredients).calories, 0);
+  const totalCals = sumPerServingMacros(days).calories;
   const avgCals = days.length > 0 ? roundNutrition(totalCals / days.length) ?? 0 : 0;
   const counts = countPlanNights(days);
   const goalLabel = healthGoal?.trim() || "Balanced family eating";

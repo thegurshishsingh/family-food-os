@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { computeRealityScore } from "../_shared/realityScore.ts";
 import { computeLearningInsights, renderInsightsForPrompt } from "../_shared/learningModel.ts";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
+import { copyLeftoverSources } from "../_shared/leftovers.ts";
 import { addDaysToDateString, computePlanWeekStart, getMondayForDate, resolveUserLocalDate } from "../_shared/weekDates.ts";
 import { decideWeekReplace, resolveTargetWeekStart, restrictSetupToDays } from "../_shared/weekReplace.ts";
 import { buildGroceryListFromDays } from "../_shared/groceryBuilder.ts";
@@ -517,7 +518,7 @@ Return ONLY valid JSON, no markdown.`;
 
     // Normalize every day's ingredients to household servings and compute per-serving macros
     // BEFORE scoring and saving, so recipe view, nutrition, Reality Score, and groceries share one source of truth.
-    const normalizedDays = (planData.days || [])
+    const normalizedCookDays = (planData.days || [])
       .filter((d: any) => !replaceRest || replaceRest.regenerateDays.includes(Number(d.day_of_week)))
       .map((d: any) => {
       const isCookable = d.meal_mode === "cook" || d.meal_mode === "emergency";
@@ -539,6 +540,8 @@ Return ONLY valid JSON, no markdown.`;
         fiber_g: macros.fiber_g || d.fiber_g || null,
       };
     });
+    // Leftover nights reuse their source dinner's per-serving nutrition and ingredients.
+    const normalizedDays = copyLeftoverSources(normalizedCookDays as any[], keptPlanDays as any[]);
 
     const computed = computeRealityScore({
       days: [...keptPlanDays, ...normalizedDays].sort((a: any, b: any) => a.day_of_week - b.day_of_week),
@@ -622,6 +625,7 @@ Return ONLY valid JSON, no markdown.`;
         fiber_g: d.fiber_g || null,
         notes: d.notes || null,
         takeout_budget: d.takeout_budget || null,
+        leftover_source_day: d.leftover_source_day ?? null,
         ingredients: d.ingredients || null,
         instructions: d.instructions || null,
     }));

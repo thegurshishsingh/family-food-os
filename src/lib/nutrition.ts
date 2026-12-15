@@ -516,3 +516,19 @@ export const resolvePerServingMacros = (
   return clampPerServing(toSingleServing(storedSafe));
 };
 
+
+/**
+ * Weekly totals of per-serving nutrition. Days are resolved once when a plan is
+ * loaded, so totals add those same numbers and never estimate a second time.
+ */
+export const sumPerServingMacros = (days: Array<StoredMacros | null | undefined>): Macros => {
+  const total: Macros = { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 };
+  for (const day of days) {
+    for (const key of Object.keys(total) as Array<keyof Macros>) {
+      const value = Number(day?.[key]);
+      if (Number.isFinite(value) && value > 0) total[key] += value;
+    }
+  }
+  for (const key of Object.keys(total) as Array<keyof Macros>) total[key] = Math.round(total[key] * 10) / 10;
+  return total;
+};

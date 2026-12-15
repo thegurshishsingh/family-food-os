@@ -5,7 +5,7 @@ import { useHousehold } from "@/hooks/useHousehold";
 import AppLayout from "@/components/AppLayout";
 import PageHeader from "@/components/PageHeader";
 import { formatCalories } from "@/lib/nutritionFormat";
-import { resolvePerServingMacros } from "@/lib/nutrition";
+import { resolvePerServingMacros, sumPerServingMacros } from "@/lib/nutrition";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -176,7 +176,7 @@ const PlanHistory = () => {
                 <div className="space-y-4">
                 {weeks.map((week) => {
                   const isExpanded = expandedWeek === week.id;
-                  const totalCals = week.days.reduce((s, d) => s + (d.calories || 0), 0);
+                  const totalCals = sumPerServingMacros(week.days).calories;
                   const counts = countPlanNights(week.days);
                   const weekLabel = formatWeekRange(week.week_start, { includeYear: true });
 
