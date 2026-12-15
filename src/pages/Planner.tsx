@@ -36,7 +36,7 @@ import { countSetupNights } from "@/lib/nightCounts";
 import { toPossessive } from "@/lib/possessive";
 import { PlannerSkeleton } from "@/components/PageSkeletons";
 import { trackEvent } from "@/lib/analytics";
-import { loggedDinnerDayIds } from "@/lib/loggedDinners";
+import { fetchLoggedDinners, loggedPlanDayIds } from "@/lib/loggedDinners";
 import { planConflictMessage, readPlanConflict } from "@/lib/planConflict";
 import { buildFastFirstPlanSetup } from "@/lib/fastFirstPlan";
 import { getOneTapPlanCase, type OneTapPlanCase } from "@/lib/nextWeekOneTap";
@@ -271,17 +271,14 @@ const Planner = () => {
         setDays((planDays as unknown as PlanDay[]).map((d) => withPerServingNutrition(d, householdSize)));
         const dayIds = planDays.map((d: any) => d.id);
 
-        const [fbResult, ciResult] = await Promise.all([
+        // Ratings are read for the Rate badge only; coverage comes from logged_dinners.
+        const [fbResult, loggedRows] = await Promise.all([
           supabase
             .from("meal_feedback")
             .select("plan_day_id, feedback")
             .eq("household_id", household.id)
             .in("plan_day_id", dayIds),
-          supabase
-            .from("evening_checkins")
-            .select("plan_day_id")
-            .eq("household_id", household.id)
-            .in("plan_day_id", dayIds),
+          fetchLoggedDinners(household.id),
         ]);
 
         if (fbResult.data) {
@@ -289,7 +286,7 @@ const Planner = () => {
           fbResult.data.forEach((f: any) => { if (f.plan_day_id) fbMap[f.plan_day_id] = f.feedback; });
           setDayFeedback(fbMap);
         }
-        setCheckedInDays(loggedDinnerDayIds(ciResult.data ?? [], fbResult.data ?? []));
+        setCheckedInDays(loggedPlanDayIds(p.week_start, planDays as any[], loggedRows ?? []));
       }
     } else {
       setNeedsNewPlan(true);
@@ -341,6 +338,17 @@ const Planner = () => {
       .eq("household_id", household.id);
   };
 
+  /** Shows the dinner as logged at once, then re-reads coverage from logged_dinners. */
+  const markLogged = (dayId: string) => {
+    setCheckedInDays((prev) => new Set([...prev, dayId]));
+    if (!household || !plan) return;
+    const weekStart = plan.week_start;
+    const currentDays = days;
+    void fetchLoggedDinners(household.id).then((rows) => {
+      if (rows) setCheckedInDays(loggedPlanDayIds(weekStart, currentDays, rows));
+    });
+  };
+
   const submitFeedback = async (day: PlanDay, feedback: FeedbackType) => {
     if (!household || !day.meal_name) return;
     setDayFeedback((prev) => ({ ...prev, [day.id]: feedback }));
@@ -354,7 +362,7 @@ const Planner = () => {
       toast({ variant: "destructive", title: "Feedback failed", description: error.message });
       setDayFeedback((prev) => { const n = { ...prev }; delete n[day.id]; return n; });
     } else {
-      setCheckedInDays((prev) => new Set([...prev, day.id]));
+      markLogged(day.id);
       toast({ title: "Feedback saved", description: `Marked "${day.meal_name}" as ${feedback.replace("_", " ")}` });
       if (feedback === "loved" && day.meal_name) {
         const { data: existing } = await supabase
@@ -851,7 +859,7 @@ const Planner = () => {
               })()}
               checkedInDays={checkedInDays}
               dayFeedback={dayFeedback}
-              onCheckedIn={(dayId) => setCheckedInDays((prev) => new Set([...prev, dayId]))}
+              onCheckedIn={markLogged}
               onFeedback={submitFeedback}
               onDaysUpdated={(nextDays) => setDays(nextDays)}
               onCarriedMealsChanged={() => void loadCarriedMeals()}
@@ -963,7 +971,7 @@ const Planner = () => {
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
                 onDragEnd={handleDragEnd}
-                onCheckedIn={(dayId) => setCheckedInDays((prev) => new Set([...prev, dayId]))}
+                onCheckedIn={markLogged}
                 onMobileDragStart={() => setReorderSheetOpen(true)}
               />
             ))}
@@ -1088,7 +1096,7 @@ const Planner = () => {
           householdId={household.id}
           weekStart={plan?.week_start}
           onCheckedIn={(dayId) => {
-            setCheckedInDays((prev) => new Set([...prev, dayId]));
+            markLogged(dayId);
             setRetroCheckinDay(null);
             toast({ title: `${DAYS[retroCheckinDay?.day_of_week ?? 0]} logged`, description: "Dinner check-in saved." });
           }}

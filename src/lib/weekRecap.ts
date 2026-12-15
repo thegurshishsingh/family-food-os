@@ -1,3 +1,4 @@
+import { loggedPlanDayIds } from "./loggedDinners";
 import { addDaysToDateString, getMondayForDate, getWeekdayMon0 } from "./weekDates";
 
 export function getRecapWeekStart(today: string): string | null {
@@ -58,9 +59,8 @@ export function buildWeekRecap(weekStart: string, weeks: RecapWeek[], logs: Reca
   }
   const currentDates = new Set(week.plan_days.map(d => addDaysToDateString(weekStart, d.day_of_week)));
   const breakdown: Record<string, number> = {};
-  let logged = 0;
+  const logged = loggedPlanDayIds(weekStart, week.plan_days, logs).size;
   for (const [date] of byDate) if (currentDates.has(date)) {
-    logged++;
     const log = outcomes.get(date);
     const label = log ? outcomeLabel(log) : null;
     if (label) breakdown[label] = (breakdown[label] ?? 0) + 1;

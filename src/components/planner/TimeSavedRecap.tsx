@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { fetchLoggedDinners, loggedPlanDayIds } from "@/lib/loggedDinners";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -163,16 +164,8 @@ const TimeSavedRecap = ({ plan, days, householdId, householdName, onGeneratePlan
     // ── Current-week check-in coverage ──
     // Count UNIQUE plan_days with at least one check-in to avoid
     // overcounting when a day has multiple check-in rows.
-    const dayIds = days.map(d => d.id);
-    let checkinCount = 0;
-    if (dayIds.length) {
-      const { data: ciRows } = await supabase
-        .from("logged_dinners")
-        .select("plan_day_id")
-        .eq("household_id", householdId)
-        .in("plan_day_id", dayIds);
-      checkinCount = new Set((ciRows || []).map((c: any) => c.plan_day_id)).size;
-    }
+    const loggedRows = (await fetchLoggedDinners(householdId)) ?? [];
+    const checkinCount = loggedPlanDayIds(plan.week_start, days, loggedRows).size;
 
     // Pull all past plans to compute cumulative as a SUM of per-week actuals.
     const { data: allPlans } = await supabase
@@ -239,23 +232,13 @@ const TimeSavedRecap = ({ plan, days, householdId, householdName, onGeneratePlan
           }
         });
 
-        const allPastDayIds = (pastDays || []).map((d: any) => d.id);
-        let checkinDayIds = new Set<string>();
-        if (allPastDayIds.length) {
-          const { data: pastCheckins } = await supabase
-            .from("logged_dinners")
-            .select("plan_day_id")
-            .eq("household_id", householdId)
-            .in("plan_day_id", allPastDayIds);
-          checkinDayIds = new Set((pastCheckins || []).map((c: any) => c.plan_day_id));
-        }
 
         // Preserve chronological order from allPlans
         const pastPlansChrono = (allPlans || []).filter(p => p.id !== plan.id);
         for (const p of pastPlansChrono) {
           const pd = daysByPlan[p.id] || [];
           if (!pd.length) continue;
-          const checkinsForWeek = pd.filter(d => checkinDayIds.has(d.id)).length;
+          const checkinsForWeek = loggedPlanDayIds(p.week_start, pd, loggedRows).size;
           weekInputs.push({
             planId: p.id,
             weekStart: p.week_start,

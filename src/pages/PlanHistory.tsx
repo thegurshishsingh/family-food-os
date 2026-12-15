@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { fetchLoggedDinners, loggedPlanDayIds } from "@/lib/loggedDinners";
 import { supabase } from "@/integrations/supabase/client";
 import { useHousehold } from "@/hooks/useHousehold";
 import AppLayout from "@/components/AppLayout";
@@ -111,21 +112,17 @@ const PlanHistory = () => {
           .select("*")
           .in("plan_id", planIds)
           .order("day_of_week"),
-        supabase
-          .from("logged_dinners")
-          .select("plan_day_id")
-          .eq("household_id", household.id),
+        fetchLoggedDinners(household.id),
       ]);
 
       const allDays = (daysResult.data || []).map((d) => ({ ...d,
         ...resolvePerServingMacros(d, d.ingredients as unknown as PlanDay["ingredients"],
           Math.max(1, household.num_adults + household.num_children)),
       }));
-      const checkinDayIds = new Set((checkinsResult.data || []).map((c: any) => c.plan_day_id));
 
       const history: HistoryWeek[] = plans.map((p: any) => {
         const weekDays = allDays.filter((d: any) => d.plan_id === p.id) as unknown as PlanDay[];
-        const checkinCount = weekDays.filter((d) => checkinDayIds.has(d.id)).length;
+        const checkinCount = loggedPlanDayIds(p.week_start, weekDays, checkinsResult ?? []).size;
         return { ...p, days: weekDays, checkinCount };
       });
       setWeeks(history);

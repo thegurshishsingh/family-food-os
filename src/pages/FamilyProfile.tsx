@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { fetchLoggedDinners, loggedPlanDayIds, type LoggedDinnerRow } from "@/lib/loggedDinners";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useHousehold } from "@/hooks/useHousehold";
@@ -32,6 +33,8 @@ const FamilyProfile = () => {
   const [planDays, setPlanDays] = useState<PlanDayRow[]>([]);
   const [checkins, setCheckins] = useState<CheckinRow[]>([]);
   const [planCount, setPlanCount] = useState(0);
+  const [planWeekStarts, setPlanWeekStarts] = useState<Record<string, string>>({});
+  const [loggedRows, setLoggedRows] = useState<LoggedDinnerRow[]>([]);
   const [groceryUsedPlanIds, setGroceryUsedPlanIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
@@ -40,13 +43,15 @@ const FamilyProfile = () => {
     Promise.all([
       supabase.from("meal_feedback").select("meal_name, feedback, created_at")
         .eq("household_id", household.id).order("created_at", { ascending: false }),
-      supabase.from("weekly_plans").select("id").eq("household_id", household.id),
+      supabase.from("weekly_plans").select("id, week_start").eq("household_id", household.id),
       supabase.from("evening_checkins").select("plan_day_id, tags, effort_level")
         .eq("household_id", household.id),
     ]).then(async ([fbRes, plansRes, ciRes]) => {
       if (fbRes.data) setFeedback(fbRes.data as FeedbackRow[]);
-      const plans = (plansRes.data || []) as { id: string }[];
+      const plans = (plansRes.data || []) as { id: string; week_start: string }[];
       setPlanCount(plans.length);
+      setPlanWeekStarts(Object.fromEntries(plans.map(p => [p.id, p.week_start])));
+      setLoggedRows((await fetchLoggedDinners(household.id)) ?? []);
       if (plans.length > 0) {
         const planIds = plans.map(p => p.id);
         const [{ data: days }, { data: groceries }] = await Promise.all([
@@ -161,9 +166,7 @@ const FamilyProfile = () => {
 
   const timeSaved = useMemo(() => {
     // Sum per-week actuals using the same engine as the recap.
-    // Dedup check-ins to UNIQUE plan_day_ids so multiple check-ins on
-    // the same day never inflate per-week coverage.
-    const checkinDayIds = new Set(checkins.map(c => c.plan_day_id));
+    // Coverage comes from logged_dinners, one count per dinner night.
     const daysByPlan: Record<string, PlanDayRow[]> = {};
     planDays.forEach(d => { (daysByPlan[d.plan_id] ||= []).push(d); });
     const planIds = Object.keys(daysByPlan);
@@ -173,14 +176,14 @@ const FamilyProfile = () => {
         planId: pid,
         days: pd as unknown as PlanDay[],
         groceryListUsed: groceryUsedPlanIds.has(pid),
-        checkinCount: pd.filter(d => checkinDayIds.has(d.id)).length,
+        checkinCount: loggedPlanDayIds(planWeekStarts[pid], pd, loggedRows).size,
       };
     });
     const minutesSaved = computeCumulativeMinutesSaved(weekInputs);
     const hours = (minutesSaved / 60).toFixed(1);
     const movieNights = Math.floor(minutesSaved / 120);
     return { hours, movieNights, minutesSaved };
-  }, [planDays, checkins, groceryUsedPlanIds]);
+  }, [planDays, loggedRows, planWeekStarts, groceryUsedPlanIds]);
 
   const [recommendations, setRecommendations] = useState<string[]>([]);
   const [recsLoading, setRecsLoading] = useState(false);
