@@ -29,11 +29,15 @@ describe("See how it works", () => {
     expect(within(dialog).getByText("Wednesday · Ordered in")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
     expect(within(dialog).getByRole("heading", { name: "Next week starts here." })).toBeTruthy();
-    expect(within(dialog).getByText("Wednesday · Dinner is ready")).toBeTruthy();
+    expect(within(dialog).getByText("Wednesday · Leftovers")).toBeTruthy();
+    expect(within(dialog).getByText("Tuesday · Cook")).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Next" })).toBeNull();
     const cta = within(dialog).getByRole("link", { name: PRIMARY_CTA_LABEL });
     expect(cta.getAttribute("href")).toBe(PRIMARY_CTA_HREF.split("#")[0] + (PRIMARY_CTA_HREF.includes("#") ? "#" + PRIMARY_CTA_HREF.split("#")[1] : ""));
     expect(HOW_IT_WORKS_STEPS).toHaveLength(3);
+    expect(HOW_IT_WORKS_STEPS[1].body).toBe("Tap Ordered in at check-in and the pasta you didn't cook moves to your next cook night, Thursday, so the food you bought doesn't go to waste.");
+    expect(HOW_IT_WORKS_STEPS[2].body).toBe("Check in with what really happened. Your Sunday recap shows what you cooked, what became leftovers and what you ordered, and next week's plan starts from what worked.");
+    expect(JSON.stringify(HOW_IT_WORKS_STEPS)).not.toMatch(/hard|Make extra|Dinner is ready/);
   });
 
   it("advances by itself about every 6 seconds, and Pause stops it", () => {

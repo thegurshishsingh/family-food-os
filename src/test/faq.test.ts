@@ -23,9 +23,13 @@ describe("homepage FAQs", () => {
     expect(readFileSync("src/pages/Landing.tsx", "utf8")).toContain("FAQS.map");
   });
 
+  it("the midweek answer says where an uncooked dinner really goes", () => {
+    expect(FAQS[2].answer).toBe("Swap any dinner for something quicker and your grocery list updates to match. If you end up ordering in or skipping a night you planned to cook, say so in that night's check-in and that dinner moves to your next cook night, or to next week if none is left, so the food you bought doesn't go to waste.");
+  });
+
   it("the information answer says data is never sold and links to the privacy policy", () => {
     const faq = FAQS[9];
-    expect(faq.answer).toBe("Only to plan your family's dinners and build your grocery list. Your family's data is never sold.");
+    expect(faq.answer).toBe("To plan your family's dinners, build your grocery list, and send the reminders and emails you choose. Your family's data is never sold.");
     expect(faq.privacyLink).toBe(true);
     expect(readFileSync("src/components/landing/FAQSection.tsx", "utf8")).toContain('to="/privacy"');
   });

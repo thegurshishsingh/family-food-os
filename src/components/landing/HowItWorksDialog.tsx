@@ -23,15 +23,15 @@ export const HOW_IT_WORKS_STEPS = [
       { line: "Thursday · Cook", dish: "Tomato basil pasta" },
     ],
     title: "Practice ran late? Order in.",
-    body: "Tap Ordered in at check-in and the pasta you didn't cook moves to Thursday, so the food you bought doesn't go to waste.",
+    body: "Tap Ordered in at check-in and the pasta you didn't cook moves to your next cook night, Thursday, so the food you bought doesn't go to waste.",
   },
   {
     cards: [
-      { line: "Tuesday · Make extra", dish: "Tomato basil pasta" },
-      { line: "Wednesday · Dinner is ready", dish: "Pasta leftovers" },
+      { line: "Tuesday · Cook", dish: "Tomato basil pasta" },
+      { line: "Wednesday · Leftovers", dish: "Pasta leftovers" },
     ],
     title: "Next week starts here.",
-    body: "Check in with what really happened. Your Sunday recap shows the night that keeps getting hard, and next week's plan starts from what worked.",
+    body: "Check in with what really happened. Your Sunday recap shows what you cooked, what became leftovers and what you ordered, and next week's plan starts from what worked.",
   },
 ];
 

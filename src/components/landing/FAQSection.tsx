@@ -24,7 +24,7 @@ const FAQS: { question: string; answer: string; privacyLink?: boolean }[] = [
   {
     question: "What if our plans change midweek?",
     answer:
-      "Swap any dinner for something quicker and your grocery list updates to match. If you end up ordering in or skipping a night you planned to cook, say so in that night's check-in and the dinner you didn't make moves to another night, so the food you bought doesn't go to waste.",
+      "Swap any dinner for something quicker and your grocery list updates to match. If you end up ordering in or skipping a night you planned to cook, say so in that night's check-in and that dinner moves to your next cook night, or to next week if none is left, so the food you bought doesn't go to waste.",
   },
   {
     question: "How does the grocery list work?",
@@ -59,7 +59,7 @@ const FAQS: { question: string; answer: string; privacyLink?: boolean }[] = [
   {
     question: "How is my family's information used?",
     answer:
-      "Only to plan your family's dinners and build your grocery list. Your family's data is never sold.",
+      "To plan your family's dinners, build your grocery list, and send the reminders and emails you choose. Your family's data is never sold.",
     privacyLink: true,
   },
 ];
