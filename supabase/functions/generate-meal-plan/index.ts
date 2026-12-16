@@ -6,7 +6,7 @@ import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/
 import { copyLeftoverSources } from "../_shared/leftovers.ts";
 import { addDaysToDateString, computePlanWeekStart, getMondayForDate, resolveUserLocalDate } from "../_shared/weekDates.ts";
 import { decideWeekReplace, resolveTargetWeekStart, restrictSetupToDays } from "../_shared/weekReplace.ts";
-import { buildGroceryListFromDays } from "../_shared/groceryBuilder.ts";
+import { buildGroceryListFromDays, buildGroceriesAfterReplace } from "../_shared/groceryBuilder.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -643,7 +643,21 @@ Return ONLY valid JSON, no markdown.`;
     await supabaseClient.from("plan_days").insert(dayInserts);
 
     // Build grocery list directly from the same household-servings ingredients on plan_days
-    const derivedGroceries = buildGroceryListFromDays(dayInserts);
+    // When only the rest of the week is replaced, the kept days still need their ingredients.
+    let derivedGroceries = buildGroceryListFromDays(dayInserts);
+    if (replaceRest) {
+      const { data: tickedRows } = await supabaseClient
+        .from("grocery_items")
+        .select("item_name")
+        .eq("plan_id", newPlan.id)
+        .eq("source", "plan")
+        .eq("is_checked", true);
+      derivedGroceries = buildGroceriesAfterReplace(
+        keptPlanDays as any[],
+        dayInserts,
+        (tickedRows || []).map((r: any) => r.item_name),
+      );
+    }
     const groceriesToInsert = derivedGroceries.length > 0 ? derivedGroceries : (replaceRest ? [] : (planData.grocery_items || []));
     if (groceriesToInsert.length) {
       const groceryInserts = groceriesToInsert.map((g: any) => ({

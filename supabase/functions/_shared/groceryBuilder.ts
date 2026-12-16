@@ -205,3 +205,21 @@ export function buildGroceryListFromDays(
 
   return items;
 }
+/**
+ * Grocery list after "Replace the rest of this week": covers the kept days as
+ * well as the new ones, because the unticked plan items were cleared for the
+ * whole week. An item the family already ticked (that row is kept) is not added
+ * again unless one of the new dinners needs it too.
+ */
+export function buildGroceriesAfterReplace(
+  keptDays: Array<{ meal_mode: string; ingredients?: Ingredient[] | null }>,
+  newDays: Array<{ meal_mode: string; ingredients?: Ingredient[] | null }>,
+  tickedItemNames: string[] = [],
+): GroceryItemRow[] {
+  const key = (n: string) => n.trim().toLowerCase();
+  const ticked = new Set(tickedItemNames.map(key));
+  const neededByNew = new Set(buildGroceryListFromDays(newDays).map((g) => key(g.item_name)));
+  return buildGroceryListFromDays([...keptDays, ...newDays]).filter(
+    (g) => !ticked.has(key(g.item_name)) || neededByNew.has(key(g.item_name)),
+  );
+}
