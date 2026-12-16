@@ -72,6 +72,7 @@ export type LearningInsights = {
   hardExcludeMeals: string[];         // disliked 2+ times in last 28 days
   softAvoidMeals: string[];           // disliked 1x in last 28 days
   lovedMeals: string[];               // any love in last 90 days
+  okayOnlyMeals: string[];            // rated in the last 14 days and never rated anything but "okay"
 
   // Takeout fidelity — did the family actually order what we suggested?
   takeoutFidelity: {
@@ -211,6 +212,21 @@ export function computeLearningInsights(args: {
     .filter(([_, v]) => v.count === 1).map(([n]) => n);
   const lovedMeals = Array.from(lovedNames);
 
+  // Meals whose only rating is "Okay", rated recently enough to matter for the next plan.
+  const ratingsByMeal = new Map<string, { name: string; allOkay: boolean; lastAt: number }>();
+  for (const f of args.feedback) {
+    if (!f.meal_name || f.meal_name.startsWith("Ordered: ")) continue;
+    const key = normalizeMealName(f.meal_name);
+    const at = new Date(f.created_at).getTime();
+    const cur = ratingsByMeal.get(key) ?? { name: f.meal_name, allOkay: true, lastAt: 0 };
+    if (f.feedback !== "okay") cur.allOkay = false;
+    if (at > cur.lastAt) cur.lastAt = at;
+    ratingsByMeal.set(key, cur);
+  }
+  const okayOnlyMeals = Array.from(ratingsByMeal.values())
+    .filter((r) => r.allOkay && r.lastAt >= now - 14 * DAY_MS)
+    .map((r) => r.name);
+
   // ── Per-day-of-week patterns from check-ins ──
   // Uses the structured `outcome` (with tag fallback) for sharper signals.
   type DayAcc = {
@@ -349,7 +365,7 @@ export function computeLearningInsights(args: {
     dayPatterns,
     cookThroughRate, swapRate, effortOverloadRate,
     prepToleranceDrift, recommendedMaxPrep,
-    hardExcludeMeals, softAvoidMeals, lovedMeals,
+    hardExcludeMeals, softAvoidMeals, lovedMeals, okayOnlyMeals,
     takeoutFidelity,
     totalFeedback: args.feedback.length,
     totalCheckins,
@@ -360,7 +376,7 @@ export function computeLearningInsights(args: {
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-export function renderInsightsForPrompt(ins: LearningInsights): string {
+export function renderInsightsForPrompt(ins: LearningInsights, opts: { savedMealNames?: string[] } = {}): string {
   const lines: string[] = [];
   lines.push("\n📊 LEARNING MODEL — Aggregated signals from this family's history (recent feedback weighted 3×, mid-term 2×, all-time 1×). Use these as soft preferences:");
 
@@ -448,7 +464,99 @@ export function renderInsightsForPrompt(ins: LearningInsights): string {
     lines.push(`  ❤️ Loved (recent 90d) — variations welcome: ${ins.lovedMeals.slice(0, 10).join(", ")}`);
   }
 
+  const limited = cuisinesToLimit(ins);
+  if (limited.length) {
+    lines.push(`\n  🚫 CUISINE LIMIT (hard rule): ${limited.join(", ")} ${limited.length === 1 ? "has" : "have"} not landed well with this family. Use ${limited.length === 1 ? "it" : "each of them"} on AT MOST ONE night this week, counting takeout and dine-out nights. Zero nights is fine.`);
+  }
+  const skip = okayMealsToSkip(ins, opts.savedMealNames ?? []);
+  if (skip.length) {
+    lines.push(`\n  🚫 DO NOT REPEAT THIS WEEK (hard rule) — rated only "Okay" and not a saved family favourite:\n${skip.slice(0, 15).map(m => `    - ${m}`).join("\n")}`);
+  }
+
   return lines.join("\n");
+}
+
+// ─── Hard learning rules, shared by the prompt and the post-generation check ───
+
+export function normalizeMealName(name: string | null | undefined): string {
+  return (name || "").toLowerCase().replace(/^leftover\s+/, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** Cuisines that "haven't landed well": at most one night each in a new plan. */
+export function cuisinesToLimit(ins: LearningInsights): string[] {
+  return ins.cuisinesAvoided.filter((c) => c.score <= CUISINE_NOT_LANDED_SCORE).map((c) => c.cuisine);
+}
+
+/** Okay-only meals that must not come back next week; saved family favourites are exempt. */
+export function okayMealsToSkip(ins: LearningInsights, savedMealNames: string[]): string[] {
+  const saved = new Set(savedMealNames.map(normalizeMealName));
+  return ins.okayOnlyMeals.filter((m) => !saved.has(normalizeMealName(m)));
+}
+
+type RuleDay = {
+  day_of_week: number;
+  meal_mode?: string | null;
+  meal_name?: string | null;
+  cuisine_type?: string | null;
+  notes?: string | null;
+};
+
+export type LearningFlag = { day_of_week: number; rule: "cuisine_limit" | "okay_repeat"; note: string };
+
+/**
+ * Checks a freshly generated week against the hard learning rules, in case the AI ignored them.
+ * A night that breaks a rule is never kept silently: it is flagged with a visible note on that
+ * dinner so the family can swap it. Kept days (already lived) count towards the cuisine limit
+ * but are never touched; saved family favourites are never flagged.
+ */
+export function enforceLearningRules<T extends RuleDay>(args: {
+  newDays: T[];
+  keptDays?: RuleDay[];
+  insights: LearningInsights;
+  savedMealNames: string[];
+}): { days: T[]; flags: LearningFlag[] } {
+  const saved = new Set(args.savedMealNames.map(normalizeMealName));
+  const isSaved = (d: RuleDay) => saved.has(normalizeMealName(d.meal_name));
+  const flags: LearningFlag[] = [];
+  const countsForLimit = (d: RuleDay) => d.meal_mode !== "leftovers";
+  const sameCuisine = (d: RuleDay, cuisine: string) =>
+    (d.cuisine_type || "").trim().toLowerCase() === cuisine.trim().toLowerCase();
+
+  for (const cuisine of cuisinesToLimit(args.insights)) {
+    const keptNights = (args.keptDays ?? []).filter((d) => countsForLimit(d) && sameCuisine(d, cuisine)).length;
+    const candidates = args.newDays
+      .filter((d) => countsForLimit(d) && sameCuisine(d, cuisine))
+      .sort((a, b) => a.day_of_week - b.day_of_week);
+    // The one allowed night goes to a saved favourite first, otherwise to the earliest night.
+    const ordered = [...candidates.filter(isSaved), ...candidates.filter((d) => !isSaved(d))];
+    ordered.slice(Math.max(0, 1 - keptNights)).forEach((d) => {
+      if (isSaved(d)) return;
+      flags.push({
+        day_of_week: d.day_of_week,
+        rule: "cuisine_limit",
+        note: `${cuisine} hasn't landed well lately and is already on another night this week. Swap this dinner if you'd rather skip it.`,
+      });
+    });
+  }
+
+  const skip = new Set(okayMealsToSkip(args.insights, args.savedMealNames).map(normalizeMealName));
+  for (const d of args.newDays) {
+    if (d.meal_mode !== "cook" && d.meal_mode !== "emergency") continue;
+    if (!skip.has(normalizeMealName(d.meal_name))) continue;
+    if (flags.some((f) => f.day_of_week === d.day_of_week)) continue;
+    flags.push({
+      day_of_week: d.day_of_week,
+      rule: "okay_repeat",
+      note: `You rated this one just Okay last time. Swap this dinner if you'd rather not repeat it.`,
+    });
+  }
+
+  const noteByDay = new Map(flags.map((f) => [f.day_of_week, f.note]));
+  const days = args.newDays.map((d) => {
+    const note = noteByDay.get(d.day_of_week);
+    return note ? { ...d, notes: d.notes ? `${note} ${d.notes}` : note } : d;
+  });
+  return { days, flags };
 }
 
 // ─── Render insights for the user-facing UI card ─────────────

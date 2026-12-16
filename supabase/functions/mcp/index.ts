@@ -55,6 +55,62 @@ var get_household_default = defineTool({
   }
 });
 
+// supabase/functions/_shared/mealBase.ts
+var PROTEINS = [
+  { label: "ground beef", regex: /\b(ground\s+beef|minced?\s+beef|beef\s+mince)\b/i },
+  { label: "ground turkey", regex: /\b(ground|minced?)\s+turkey\b/i },
+  { label: "chicken", regex: /\bchicken\b/i },
+  { label: "salmon", regex: /\bsalmon\b/i },
+  { label: "shrimp", regex: /\b(shrimp|prawns?)\b/i },
+  { label: "pork", regex: /\b(pork|sausages?)\b/i },
+  { label: "tofu", regex: /\btofu\b/i },
+  { label: "white fish", regex: /\b(cod|tilapia|halibut|haddock)\b/i }
+];
+var STARCHES = [
+  {
+    label: "pasta",
+    regex: /\b(pasta|spaghetti|penne|fettuccine|linguine|rigatoni|macaroni|lasagn[ae]|orzo|ravioli|tortellini|gnocchi|fusilli|farfalle|ziti)\b/i
+  }
+];
+var INCIDENTAL = /\b(stock|broth|bouillon|base|seasoning|powder|gravy|sauce|flavou?r(ed|ing)?|drippings)\b|\b(chicken|beef|pork|bacon)\s+fat\b/i;
+function firstMatch(patterns, text) {
+  for (const { label, regex } of patterns) if (regex.test(text)) return label;
+  return null;
+}
+function mainBasesOf(day) {
+  const name = day.meal_name || "";
+  const ingredients = (Array.isArray(day.ingredients) ? day.ingredients : []).map((i) => i?.name || "").filter((n) => n && !INCIDENTAL.test(n)).join(" | ");
+  return {
+    protein: firstMatch(PROTEINS, name) ?? firstMatch(PROTEINS, ingredients),
+    starch: firstMatch(STARCHES, name) ?? firstMatch(STARCHES, ingredients)
+  };
+}
+function findSharedBase(cookDays) {
+  const proteins = /* @__PURE__ */ new Map();
+  const starches = /* @__PURE__ */ new Map();
+  for (const day of cookDays) {
+    const { protein, starch } = mainBasesOf(day);
+    if (protein) proteins.set(protein, (proteins.get(protein) || 0) + 1);
+    if (starch) starches.set(starch, (starches.get(starch) || 0) + 1);
+  }
+  let best = null;
+  for (const counts of [proteins, starches]) {
+    for (const [base, count] of counts.entries()) {
+      if (count >= 2 && (!best || count > best.count)) best = { base, count };
+    }
+  }
+  return best;
+}
+var REUSE_CLAIM = /reuses (.+?) across (\d+) cook nights/;
+function reconcileReuseClaim(message, cookDays) {
+  const text = message || "";
+  const claim = text.match(REUSE_CLAIM);
+  if (!claim) return text;
+  const shared = findSharedBase(cookDays);
+  if (shared) return text.replace(REUSE_CLAIM, `reuses ${shared.base} across ${shared.count} cook nights`);
+  return text.replace(/ It reuses .+? across \d+ cook nights\./, "").replace(/reuses .+? across \d+ cook nights and /, "is ");
+}
+
 // src/lib/mcp/tools/get-current-plan.ts
 import { defineTool as defineTool2 } from "npm:@lovable.dev/mcp-js@0.20.1";
 var get_current_plan_default = defineTool2({
@@ -78,13 +134,17 @@ var get_current_plan_default = defineTool2({
       return { content: [{ type: "text", text: "No weekly plans found yet." }] };
     }
     const { data: days, error: daysError } = await supabase.from("plan_days").select(
-      "day_of_week, meal_mode, meal_name, meal_description, cuisine_type, prep_time_minutes, calories, protein_g, carbs_g, fat_g, fiber_g"
+      "day_of_week, meal_mode, meal_name, meal_description, cuisine_type, prep_time_minutes, calories, protein_g, carbs_g, fat_g, fiber_g, ingredients"
     ).eq("plan_id", plan.id).order("day_of_week", { ascending: true });
     if (daysError) throw new Error(daysError.message);
     const result = {
       week_start: plan.week_start,
       reality_score: plan.reality_score,
-      reality_message: plan.reality_message,
+      // The saved message may predate a swap; only repeat a shared-base claim the current cook nights support.
+      reality_message: reconcileReuseClaim(
+        plan.reality_message,
+        (days ?? []).filter((d) => d.meal_mode === "cook")
+      ),
       days: (days ?? []).map((d) => ({
         day: dayName(d.day_of_week),
         mode: d.meal_mode,

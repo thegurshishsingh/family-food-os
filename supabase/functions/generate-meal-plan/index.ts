@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { computeRealityScore } from "../_shared/realityScore.ts";
-import { computeLearningInsights, renderInsightsForPrompt } from "../_shared/learningModel.ts";
+import { computeLearningInsights, enforceLearningRules, renderInsightsForPrompt } from "../_shared/learningModel.ts";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
 import { copyLeftoverSources } from "../_shared/leftovers.ts";
 import { addDaysToDateString, computePlanWeekStart, getMondayForDate, resolveUserLocalDate } from "../_shared/weekDates.ts";
@@ -156,7 +156,7 @@ serve(async (req) => {
     const twentyEightDaysAgo = new Date(Date.now() - 28 * 24 * 60 * 60 * 1000).toISOString();
     const { data: feedback } = await supabaseClient
       .from("meal_feedback")
-      .select("meal_name, feedback, created_at")
+      .select("meal_name, feedback, created_at, plan_day_id")
       .eq("household_id", household_id)
       .gte("created_at", ninetyDaysAgo)
       .order("created_at", { ascending: false })
@@ -263,7 +263,8 @@ serve(async (req) => {
         .filter((c: any) => c.day_of_week >= 0);
     }
 
-    const learningBlock = renderInsightsForPrompt(insights);
+    const savedMealNames = (savedMeals || []).map((m: any) => m.meal_name);
+    const learningBlock = renderInsightsForPrompt(insights, { savedMealNames });
     const carriedBlock = carriedMeals?.length
       ? `\nCARRIED FROM LAST WEEK (USE THESE FIRST on cook nights — ingredients were already planned/bought):\n${carriedMeals
           .map((m: any) => `  - "${m.meal_name}"${m.meal_description ? ` (${m.meal_description})` : ""}`)
@@ -541,7 +542,17 @@ Return ONLY valid JSON, no markdown.`;
       };
     });
     // Leftover nights reuse their source dinner's per-serving nutrition and ingredients.
-    const normalizedDays = copyLeftoverSources(normalizedCookDays as any[], keptPlanDays as any[]);
+    const leftoverReadyDays = copyLeftoverSources(normalizedCookDays as any[], keptPlanDays as any[]);
+
+    // Hard learning rules are checked again here in case the AI ignored the prompt: an extra night of a
+    // cuisine that hasn't landed well, or a repeat of an Okay-only meal, is flagged on that dinner.
+    const { days: normalizedDays, flags: learningFlags } = enforceLearningRules({
+      newDays: leftoverReadyDays as any[],
+      keptDays: keptPlanDays as any[],
+      insights,
+      savedMealNames,
+    });
+    if (learningFlags.length) console.log("[learning-rules] flagged", learningFlags.map((f) => `${f.day_of_week}:${f.rule}`));
 
     const computed = computeRealityScore({
       days: [...keptPlanDays, ...normalizedDays].sort((a: any, b: any) => a.day_of_week - b.day_of_week),
@@ -680,7 +691,7 @@ Return ONLY valid JSON, no markdown.`;
       console.warn("[generate-meal-plan] push notify failed", pushErr);
     }
 
-    return new Response(JSON.stringify({ success: true, plan_id: newPlan.id }), {
+    return new Response(JSON.stringify({ success: true, plan_id: newPlan.id, flagged_days: learningFlags.map((f) => ({ day_of_week: f.day_of_week, rule: f.rule })) }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {

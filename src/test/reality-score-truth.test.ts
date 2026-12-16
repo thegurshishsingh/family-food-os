@@ -12,7 +12,7 @@ const household = { num_adults: 2, num_children: 1 };
 const insights = (over: Partial<LearningInsights> = {}): LearningInsights => ({
   cuisinesLoved: [], cuisinesAvoided: [], proteinsLoved: [], proteinsAvoided: [], dayPatterns: [],
   cookThroughRate: null, swapRate: 0, effortOverloadRate: 0, prepToleranceDrift: null, recommendedMaxPrep: null,
-  hardExcludeMeals: [], softAvoidMeals: [], lovedMeals: [],
+  hardExcludeMeals: [], softAvoidMeals: [], lovedMeals: [], okayOnlyMeals: [],
   takeoutFidelity: { overallSuggestedRate: null, sampleSize: 0, perDay: [], keepers: [], misses: [], alternativeChoices: [] },
   totalFeedback: 0, totalCheckins: 0, ...over,
 });

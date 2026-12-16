@@ -1,3 +1,4 @@
+import { reconcileReuseClaim, type BaseDay } from "../../../../supabase/functions/_shared/mealBase";
 import { defineTool } from "@lovable.dev/mcp-js";
 import { getUserHousehold, supabaseForUser, dayName } from "./_shared";
 
@@ -33,7 +34,7 @@ export default defineTool({
     const { data: days, error: daysError } = await supabase
       .from("plan_days")
       .select(
-        "day_of_week, meal_mode, meal_name, meal_description, cuisine_type, prep_time_minutes, calories, protein_g, carbs_g, fat_g, fiber_g",
+        "day_of_week, meal_mode, meal_name, meal_description, cuisine_type, prep_time_minutes, calories, protein_g, carbs_g, fat_g, fiber_g, ingredients",
       )
       .eq("plan_id", plan.id)
       .order("day_of_week", { ascending: true });
@@ -42,7 +43,11 @@ export default defineTool({
     const result = {
       week_start: plan.week_start,
       reality_score: plan.reality_score,
-      reality_message: plan.reality_message,
+      // The saved message may predate a swap; only repeat a shared-base claim the current cook nights support.
+      reality_message: reconcileReuseClaim(
+        plan.reality_message,
+        (days ?? []).filter((d) => d.meal_mode === "cook") as unknown as BaseDay[],
+      ),
       days: (days ?? []).map((d) => ({
         day: dayName(d.day_of_week),
         mode: d.meal_mode,
