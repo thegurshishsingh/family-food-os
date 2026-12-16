@@ -14,10 +14,56 @@ const PRICE_DETAILS: Record<string, { name: string; amountCents: number; interva
   founding_family_yearly: { name: "Founding family yearly", amountCents: 3900, interval: "year" },
 };
 
-export function parseBillingEnvironment(value: unknown): BillingEnvironment {
-  if (value == null || value === "sandbox") return "sandbox";
-  if (value === "live") return "live";
-  throw new Error("Invalid billing environment");
+export const BILLING_ENVIRONMENT_SETTING = "BILLING_ENVIRONMENT";
+
+export class BillingEnvironmentError extends Error {
+  constructor(
+    public code: "billing_not_configured" | "billing_environment_mismatch",
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+// The server alone decides the billing environment, from one server-side
+// setting. The value a request sends is never trusted: it is only compared,
+// and a request that disagrees is refused. A missing or invalid setting
+// fails closed; it never falls back to sandbox.
+export function resolveBillingEnvironment(setting: string | undefined | null, requested?: unknown): BillingEnvironment {
+  const value = typeof setting === "string" ? setting.trim() : "";
+  if (value !== "sandbox" && value !== "live") {
+    throw new BillingEnvironmentError(
+      "billing_not_configured",
+      `Billing is not configured: the server setting ${BILLING_ENVIRONMENT_SETTING} must be "sandbox" or "live".`,
+      500,
+    );
+  }
+  if (requested != null && requested !== value) {
+    throw new BillingEnvironmentError(
+      "billing_environment_mismatch",
+      value === "live"
+        ? "Test payments are turned off on this app."
+        : "Live payments are not turned on for this app yet.",
+      400,
+    );
+  }
+  return value;
+}
+
+export function serverBillingEnvironment(requested?: unknown): BillingEnvironment {
+  return resolveBillingEnvironment(Deno.env.get(BILLING_ENVIRONMENT_SETTING), requested);
+}
+
+export function billingEnvironmentErrorResponse(
+  error: unknown,
+  corsHeaders: Record<string, string>,
+): Response | null {
+  if (!(error instanceof BillingEnvironmentError)) return null;
+  return new Response(JSON.stringify({ error: error.code, message: error.message }), {
+    status: error.status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
 export function isFoundingPriceId(priceId: string): boolean {
@@ -66,7 +112,7 @@ export async function hasBillingAccess(
 export function billingRequiredResponse(corsHeaders: Record<string, string>): Response {
   return new Response(JSON.stringify({
     error: "billing_required",
-    message: "Start your 14-day free trial to create another week or swap meals.",
+    message: "A subscription is needed to create another week or swap meals.",
   }), {
     status: 403,
     headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -7,13 +7,14 @@ import {
   BILLING_PRICE_IDS,
   isFoundingPriceId,
   isFoundingPricingAvailable,
-  parseBillingEnvironment,
+  billingEnvironmentErrorResponse,
+  serverBillingEnvironment,
 } from "../_shared/billing-rules.ts";
 
 const requestSchema = z.object({
   priceId: z.string().regex(/^[a-zA-Z0-9_-]+$/),
   returnUrl: z.string().url(),
-  environment: z.enum(["sandbox", "live"]),
+  environment: z.string().optional(),
 });
 
 async function resolveOrCreateCustomer(
@@ -88,7 +89,7 @@ Deno.serve(async (req) => {
     }
 
     const { priceId, returnUrl } = parsed.data;
-    const environment = parseBillingEnvironment(parsed.data.environment);
+    const environment = serverBillingEnvironment(parsed.data.environment);
     if (!BILLING_PRICE_IDS.has(priceId)) throw new Error("Unknown price");
     if (isFoundingPriceId(priceId) && !isFoundingPricingAvailable()) {
       return new Response(JSON.stringify({ error: "Founding-family pricing has ended" }), {
@@ -126,6 +127,8 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
+    const refused = billingEnvironmentErrorResponse(error, corsHeaders);
+    if (refused) return refused;
     console.error("create-checkout-session error", error);
     return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Checkout failed" }), {
       status: 500,

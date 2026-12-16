@@ -2,11 +2,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.25.76";
 import { createStripeClient } from "../_shared/stripe.ts";
-import { parseBillingEnvironment } from "../_shared/billing-rules.ts";
+import { billingEnvironmentErrorResponse, serverBillingEnvironment } from "../_shared/billing-rules.ts";
 
 const requestSchema = z.object({
   returnUrl: z.string().url().optional(),
-  environment: z.enum(["sandbox", "live"]),
+  environment: z.string().optional(),
 });
 
 Deno.serve(async (req) => {
@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const environment = parseBillingEnvironment(parsed.data.environment);
+    const environment = serverBillingEnvironment(parsed.data.environment);
     const { data: subscription, error: subscriptionError } = await supabase
       .from("subscriptions")
       .select("stripe_customer_id")
@@ -59,6 +59,8 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
+    const refused = billingEnvironmentErrorResponse(error, corsHeaders);
+    if (refused) return refused;
     const unauthorized = error instanceof Error && error.message === "Unauthorized";
     return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Portal failed" }), {
       status: unauthorized ? 401 : 500,

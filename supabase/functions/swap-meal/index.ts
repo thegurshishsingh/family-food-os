@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
-import { billingRequiredResponse, hasBillingAccess, parseBillingEnvironment } from "../_shared/billing-rules.ts";
+import { billingEnvironmentErrorResponse, billingRequiredResponse, hasBillingAccess, serverBillingEnvironment } from "../_shared/billing-rules.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -66,7 +66,14 @@ serve(async (req) => {
       .single();
     if (planError || !currentPlan) return unavailable();
 
-    const billingEnvironment = parseBillingEnvironment(environment);
+    let billingEnvironment;
+    try {
+      billingEnvironment = serverBillingEnvironment(environment);
+    } catch (error) {
+      const refused = billingEnvironmentErrorResponse(error, corsHeaders);
+      if (refused) return refused;
+      throw error;
+    }
     if (!(await hasBillingAccess(userClient, user.id, billingEnvironment))) {
       return billingRequiredResponse(corsHeaders);
     }

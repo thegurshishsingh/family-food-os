@@ -1208,7 +1208,7 @@ export type Database = {
         Returns: Json
       }
       has_billing_access: {
-        Args: { check_env?: string; user_uuid: string }
+        Args: { check_env: string; user_uuid: string }
         Returns: boolean
       }
       has_role: {

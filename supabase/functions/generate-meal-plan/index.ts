@@ -7,7 +7,7 @@ import { copyLeftoverSources } from "../_shared/leftovers.ts";
 import { addDaysToDateString, computePlanWeekStart, getMondayForDate, resolveUserLocalDate } from "../_shared/weekDates.ts";
 import { decideWeekReplace, resolveTargetWeekStart, restrictSetupToDays } from "../_shared/weekReplace.ts";
 import { buildGroceryListFromDays, buildGroceriesAfterReplace } from "../_shared/groceryBuilder.ts";
-import { billingRequiredResponse, hasBillingAccess, parseBillingEnvironment } from "../_shared/billing-rules.ts";
+import { billingEnvironmentErrorResponse, billingRequiredResponse, hasBillingAccess, serverBillingEnvironment } from "../_shared/billing-rules.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -50,7 +50,14 @@ serve(async (req) => {
       .single();
     if (!household) throw new Error("Household not found");
 
-    const billingEnvironment = parseBillingEnvironment(environment);
+    let billingEnvironment;
+    try {
+      billingEnvironment = serverBillingEnvironment(environment);
+    } catch (error) {
+      const refused = billingEnvironmentErrorResponse(error, corsHeaders);
+      if (refused) return refused;
+      throw error;
+    }
     const { count: priorPlanCount, error: priorPlanError } = await supabaseClient
       .from("weekly_plans")
       .select("id", { count: "exact", head: true })
