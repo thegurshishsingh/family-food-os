@@ -98,6 +98,55 @@ export function shouldSendTrialReminder(
   return !isSetToCancel(subscription);
 }
 
+export const BILLING_MANAGE_URL = "https://www.familyfoodos.com/settings#billing";
+
+/** Long date in America/Chicago, e.g. "December 29, 2026". */
+export function formatBillingDate(value: string | number | Date): string {
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "America/Chicago" }).format(new Date(value));
+}
+
+type StoredCancelState = {
+  status?: string | null;
+  cancel_at?: string | null;
+  cancel_at_period_end?: boolean | null;
+} | null | undefined;
+
+/**
+ * The cancellation confirmation to send for this Stripe subscription, or null.
+ * `previous` is the stored row BEFORE this update is saved, so the email goes
+ * out once per cancel: when the subscription first becomes set to cancel, or
+ * when it ends outright without an earlier cancel email.
+ */
+export function cancellationEmailFor(previous: StoredCancelState, subscription: any, now = new Date()) {
+  if (!subscription?.id) return null;
+  const item = subscription.items?.data?.[0];
+  const periodEnd = item?.current_period_end ?? subscription.current_period_end;
+  const ended = subscription.status === "canceled";
+  let kind: "trial" | "paid";
+  let endSeconds: number | null | undefined;
+
+  if (ended) {
+    // Already told (scheduled cancel), or already recorded as ended.
+    if (isSetToCancel(previous) || previous?.status === "canceled") return null;
+    endSeconds = subscription.ended_at ?? subscription.canceled_at ?? Math.floor(now.getTime() / 1000);
+    const wasTrial = previous ? previous.status === "trialing"
+      : !!subscription.trial_end && subscription.trial_end >= (endSeconds as number);
+    kind = wasTrial ? "trial" : "paid";
+  } else {
+    if (!isSetToCancel(subscription) || isSetToCancel(previous)) return null;
+    kind = subscription.status === "trialing" ? "trial" : "paid";
+    endSeconds = subscription.cancel_at ?? (kind === "trial" ? subscription.trial_end : null) ?? periodEnd;
+  }
+  if (!endSeconds) return null;
+
+  return {
+    templateName: "billing-cancelled",
+    // One key per subscription and cancel: a family that resumes and cancels again gets a new confirmation.
+    idempotencyKey: `cancelled-${subscription.id}-${subscription.canceled_at ?? endSeconds}`,
+    templateData: { kind, endDate: formatBillingDate(endSeconds * 1000), manageUrl: BILLING_MANAGE_URL },
+  };
+}
+
 function isoFromUnix(seconds: number | null | undefined): string | null {
   return seconds ? new Date(seconds * 1000).toISOString() : null;
 }

@@ -56,6 +56,42 @@ const PaymentFailedEmail = ({ manageUrl }: { manageUrl: string }) => (
   </Html>
 );
 
+interface CancelledEmailProps {
+  kind?: "trial" | "paid";
+  endDate?: string;
+  manageUrl?: string;
+}
+
+const CancelledEmail = ({ kind = "paid", endDate = "the end of your current period", manageUrl = "https://www.familyfoodos.com/settings#billing" }: CancelledEmailProps) => (
+  <Html lang="en" dir="ltr">
+    <Head />
+    <Preview>{kind === "trial" ? "Your trial is cancelled and you won't be charged." : "Your plan is cancelled and you won't be charged again."}</Preview>
+    <Body style={main}>
+      <Container style={container}>
+        <Text style={heading}>{kind === "trial" ? "Your trial is cancelled" : "Your plan is cancelled"}</Text>
+        {kind === "trial" ? (
+          <Text style={text}>Your trial is cancelled and you won't be charged. You can keep planning until <strong>{endDate}</strong>.</Text>
+        ) : (
+          <Text style={text}>Your plan ends on <strong>{endDate}</strong> and you won't be charged again. You can keep planning until then.</Text>
+        )}
+        <Button href={manageUrl} style={button}>Changed your mind?</Button>
+      </Container>
+    </Body>
+  </Html>
+);
+
+export const cancelledTemplate = {
+  component: CancelledEmail,
+  subject: (data: Record<string, any>) =>
+    data?.kind === "trial" ? "Your Family Food OS trial is cancelled" : "Your Family Food OS plan is cancelled",
+  displayName: "Subscription cancelled",
+  previewData: {
+    kind: "trial",
+    endDate: "December 29, 2026",
+    manageUrl: "https://www.familyfoodos.com/settings#billing",
+  },
+} satisfies TemplateEntry;
+
 export const trialStartedTemplate = {
   component: TrialStartedEmail,
   subject: "Your Family Food OS trial has started",

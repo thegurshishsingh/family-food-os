@@ -3,7 +3,10 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.25.76";
 import { createStripeClient, type StripeEnv, verifyWebhook } from "../_shared/stripe.ts";
 import {
+  BILLING_MANAGE_URL,
   billingPriceDetails,
+  cancellationEmailFor,
+  formatBillingDate,
   formatBillingPrice,
   shouldSendTrialReminder,
   subscriptionRowFromStripe,
@@ -22,7 +25,7 @@ function getSupabase() {
   return _supabase;
 }
 
-const MANAGE_URL = "https://www.familyfoodos.com/settings#billing";
+const MANAGE_URL = BILLING_MANAGE_URL;
 
 async function syncSubscription(subscription: any, env: StripeEnv) {
   if (!subscription.metadata?.userId) {
@@ -32,7 +35,7 @@ async function syncSubscription(subscription: any, env: StripeEnv) {
 
   const { data: existing, error: existingError } = await getSupabase()
     .from("subscriptions")
-    .select("past_due_since")
+    .select("past_due_since, status, cancel_at, cancel_at_period_end")
     .eq("stripe_subscription_id", subscription.id)
     .maybeSingle();
   if (existingError) throw existingError;
@@ -44,6 +47,12 @@ async function syncSubscription(subscription: any, env: StripeEnv) {
     onConflict: "stripe_subscription_id",
   });
   if (error) throw error;
+
+  // Compared against the row as it was before this save, so a cancel is confirmed once.
+  const cancelled = cancellationEmailFor(existing as any, subscription);
+  if (cancelled) {
+    await sendBillingEmail(cancelled.templateName, row.user_id, cancelled.idempotencyKey, cancelled.templateData);
+  }
   return { userId: row.user_id, priceId: row.price_id, status: row.status };
 }
 
@@ -74,7 +83,7 @@ function trialEmailData(subscription: any, priceId: string) {
   return {
     planName: price?.name ?? "Family Food OS",
     trialEndDate: subscription.trial_end
-      ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "America/Chicago" }).format(new Date(subscription.trial_end * 1000))
+      ? formatBillingDate(subscription.trial_end * 1000)
       : "in 14 days",
     priceAfterTrial: formatBillingPrice(priceId),
     manageUrl: MANAGE_URL,

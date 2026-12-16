@@ -5,7 +5,7 @@ import { template as studySignupConfirmation } from './study-signup-confirmation
 import { template as studySignupAdminAlert } from './study-signup-admin-alert.tsx'
 import { template as studyWaitlistConfirmation } from './study-waitlist-confirmation.tsx'
 import { template as welcome } from './welcome.tsx'
-import { paymentFailedTemplate, trialReminderTemplate, trialStartedTemplate } from './billing.tsx'
+import { cancelledTemplate, paymentFailedTemplate, trialReminderTemplate, trialStartedTemplate } from './billing.tsx'
 
 export interface TemplateEntry {
   component: React.ComponentType<any>
@@ -23,4 +23,5 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'billing-trial-started': trialStartedTemplate,
   'billing-trial-reminder': trialReminderTemplate,
   'billing-payment-failed': paymentFailedTemplate,
+  'billing-cancelled': cancelledTemplate,
 }
