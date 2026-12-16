@@ -29,16 +29,19 @@ export function launchCopy(open: boolean) {
       };
 }
 
-/** Lovable preview addresses (never the real site), where a new family's path can be tested before launch. */
+/**
+ * Lovable editor/preview addresses only: id-preview--… on lovable.app, and lovableproject.com hosts.
+ * The published *.lovable.app address is public, so it is NOT a preview host.
+ */
 export function isPreviewHost(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/\.$/, "");
-  if (host === "familyfoodos.com" || host === "www.familyfoodos.com") return false;
-  return host.endsWith(".lovable.app") || host === "lovableproject.com" || host.endsWith(".lovableproject.com");
+  if (host.startsWith("id-preview--") && host.endsWith(".lovable.app")) return true;
+  return host === "lovableproject.com" || host.endsWith(".lovableproject.com");
 }
 
 /**
- * Whether sign-up is open on this address: the launch flag, or any Lovable preview address.
- * familyfoodos.com and www.familyfoodos.com follow the flag only.
+ * Whether sign-up is open on this address: the launch flag, or a Lovable editor/preview address.
+ * familyfoodos.com, www.familyfoodos.com and the published *.lovable.app address follow the flag only.
  */
 export function isSignupOpen(flag: boolean, hostname: string): boolean {
   return flag || isPreviewHost(hostname);

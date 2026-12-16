@@ -54,8 +54,12 @@ describe("founding study launch configuration", () => {
     for (const state of [true, false]) expect(JSON.stringify(launchCopy(state))).not.toMatch(/no credit card/i);
   });
 
-  it("production addresses stay closed while the flag is false", () => {
-    for (const host of ["familyfoodos.com", "www.familyfoodos.com", "WWW.FamilyFoodOS.com", "localhost", "", "evil-lovable.app.example.com", "notlovableproject.com"]) {
+  it("production and the published lovable.app address stay closed while the flag is false", () => {
+    for (const host of [
+      "familyfoodos.com", "www.familyfoodos.com", "WWW.FamilyFoodOS.com", "localhost", "",
+      "family-food-os.lovable.app", "FAMILY-FOOD-OS.lovable.app", "preview--family-food-os.lovable.app",
+      "id-preview--x.lovable.app.example.com", "id-preview--x.example.com", "notlovableproject.com",
+    ]) {
       expect(isSignupOpen(false, host)).toBe(false);
     }
     expect(SIGNUP_OPEN).toBe(false);
@@ -64,7 +68,6 @@ describe("founding study launch configuration", () => {
   it("Lovable preview addresses are open even with the flag false", () => {
     for (const host of [
       "id-preview--ce671ed5-ffa8-4a88-b6c9-3b1b9dd2a511.lovable.app",
-      "family-food-os.lovable.app",
       "ce671ed5-ffa8-4a88-b6c9-3b1b9dd2a511.lovableproject.com",
       "lovableproject.com",
     ]) {
