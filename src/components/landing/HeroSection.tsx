@@ -6,6 +6,7 @@ import { ArrowRight, Gauge, Timer, ChefHat, PackageOpen, Truck } from "lucide-re
 import { PhoneFrame, WeeklyPlanScreen } from "./screens";
 import { FloatingStatCard } from "./primitives";
 import { useMealMode } from "./MealModeContext";
+import { TonightDinnerCard, TonightDinnerDialogs, useTonightDinner } from "./TonightDinner";
 import { HERO_LINE, HERO_PILL, PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
 const rotatingWords = [
@@ -19,6 +20,7 @@ const rotatingWords = [
 const HeroSection = () => {
   const [wordIndex, setWordIndex] = useState(0);
   const { mode, setMode } = useMealMode();
+  const tonight = useTonightDinner();
 
   const scrollTo = (id: string) => {
     const el = document.getElementById(id);
@@ -152,8 +154,23 @@ const HeroSection = () => {
                 showArrow
               />
             </motion.div>
+
+            {/* Floating zoom card: tonight's dinner (bottom-left, sm and up) */}
+            <motion.div
+              className="hidden sm:block absolute bottom-28 left-0 sm:-left-8 w-[196px]"
+              animate={{ y: [0, -6, 0] }}
+              transition={{ duration: 5, repeat: Infinity, ease: "easeInOut", delay: 1.1 }}
+            >
+              <TonightDinnerCard state={tonight} />
+            </motion.div>
           </motion.div>
+
+          {/* Below 640px the card sits under the phone instead of floating over it */}
+          <div className="sm:hidden -mt-4">
+            <TonightDinnerCard state={tonight} />
+          </div>
         </div>
+        <TonightDinnerDialogs state={tonight} />
         {/* Three feature callouts */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
