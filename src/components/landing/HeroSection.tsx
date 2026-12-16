@@ -6,6 +6,7 @@ import { ArrowRight, Gauge, Timer, ChefHat, PackageOpen, Truck } from "lucide-re
 import { PhoneFrame, WeeklyPlanScreen } from "./screens";
 import { FloatingStatCard } from "./primitives";
 import { useMealMode } from "./MealModeContext";
+import HowItWorksDialog from "./HowItWorksDialog";
 import { TonightDinnerCard, TonightDinnerDialogs, useTonightDinner } from "./TonightDinner";
 import { HERO_LINE, HERO_PILL, PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
@@ -88,19 +89,20 @@ const HeroSection = () => {
               <p>Groceries and leftovers optimized so you waste less food.</p>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-6">
-              <Button
-                size="lg"
-                className="text-base px-7 h-12 rounded-xl bg-gradient-to-r from-primary to-sage-dark hover:from-primary/90 hover:to-sage-dark/90 shadow-[0_8px_28px_-8px_hsl(var(--primary)/0.5)]"
-                asChild
-              >
-                <Link to={PRIMARY_CTA_HREF}>
-                  {PRIMARY_CTA_LABEL} <ArrowRight className="w-4 h-4 ml-2" />
-                </Link>
-              </Button>
-              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                {HERO_LINE}
-              </p>
+            <div className="mb-6">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-3">
+                <Button
+                  size="lg"
+                  className="text-base px-7 h-12 rounded-xl bg-gradient-to-r from-primary to-sage-dark hover:from-primary/90 hover:to-sage-dark/90 shadow-[0_8px_28px_-8px_hsl(var(--primary)/0.5)]"
+                  asChild
+                >
+                  <Link to={PRIMARY_CTA_HREF}>
+                    {PRIMARY_CTA_LABEL} <ArrowRight className="w-4 h-4 ml-2" />
+                  </Link>
+                </Button>
+                <HowItWorksDialog />
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">{HERO_LINE}</p>
             </div>
           </motion.div>
 

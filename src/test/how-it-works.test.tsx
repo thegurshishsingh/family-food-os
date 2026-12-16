@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+const motion = vi.hoisted(() => ({ reduced: false }));
+vi.mock("framer-motion", async (original) => ({
+  ...(await original<typeof import("framer-motion")>()),
+  useReducedMotion: () => motion.reduced,
+}));
+
+import HowItWorksDialog, { HOW_IT_WORKS_STEPS, HOW_IT_WORKS_STEP_MS } from "@/components/landing/HowItWorksDialog";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
+
+afterEach(() => { cleanup(); vi.useRealTimers(); motion.reduced = false; });
+const open = () => {
+  render(<MemoryRouter><HowItWorksDialog /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "See how it works" }));
+  return screen.getByRole("dialog");
+};
+
+describe("See how it works", () => {
+  it("walks through three steps with Next and ends on the primary sign-up action", () => {
+    const dialog = open();
+    expect(within(dialog).getByRole("heading", { name: "Plan for the week you have." })).toBeTruthy();
+    expect(within(dialog).getByText("Wednesday · Cook")).toBeTruthy();
+    expect(within(dialog).getByText("Pasta leftovers")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(within(dialog).getByRole("heading", { name: "Practice ran late? Order in." })).toBeTruthy();
+    expect(within(dialog).getByText("Wednesday · Ordered in")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(within(dialog).getByRole("heading", { name: "Next week starts here." })).toBeTruthy();
+    expect(within(dialog).getByText("Wednesday · Dinner is ready")).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Next" })).toBeNull();
+    const cta = within(dialog).getByRole("link", { name: PRIMARY_CTA_LABEL });
+    expect(cta.getAttribute("href")).toBe(PRIMARY_CTA_HREF.split("#")[0] + (PRIMARY_CTA_HREF.includes("#") ? "#" + PRIMARY_CTA_HREF.split("#")[1] : ""));
+    expect(HOW_IT_WORKS_STEPS).toHaveLength(3);
+  });
+
+  it("advances by itself about every 6 seconds, and Pause stops it", () => {
+    vi.useFakeTimers();
+    const dialog = open();
+    expect(HOW_IT_WORKS_STEP_MS).toBe(6000);
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(within(dialog).getByRole("heading", { name: "Practice ran late? Order in." })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pause" }));
+    act(() => { vi.advanceTimersByTime(20000); });
+    expect(within(dialog).getByRole("heading", { name: "Practice ran late? Order in." })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Play" }));
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(within(dialog).getByRole("heading", { name: "Next week starts here." })).toBeTruthy();
+  });
+
+  it("does not advance by itself when reduced motion is on", () => {
+    motion.reduced = true;
+    vi.useFakeTimers();
+    const dialog = open();
+    act(() => { vi.advanceTimersByTime(30000); });
+    expect(within(dialog).getByRole("heading", { name: "Plan for the week you have." })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Pause" })).toBeNull();
+  });
+});
