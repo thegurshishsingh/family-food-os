@@ -49,9 +49,9 @@ export async function sendAndLogBillingEmail(
       fromName: BILLING_FROM_NAME,
       replyTo: BILLING_REPLY_TO,
     });
-    outcome = result.sent
-      ? { status: "sent", errorMessage: null }
-      : { status: "suppressed", errorMessage: result.reason };
+    outcome = "reason" in result
+      ? { status: "suppressed", errorMessage: result.reason }
+      : { status: "sent", errorMessage: null };
   } catch (error) {
     outcome = { status: "failed", errorMessage: error instanceof Error ? error.message : String(error) };
   }

@@ -4,6 +4,7 @@ import {
   BILLING_FROM_NAME,
   BILLING_REPLY_TO,
   sendAndLogBillingEmail,
+  type BillingSendOptions,
 } from "../../supabase/functions/_shared/billing-email";
 
 const args = {
@@ -16,9 +17,9 @@ const okLog = () => vi.fn(async (_row: Record<string, unknown>) => ({ error: nul
 
 describe("billing emails", () => {
   it("sends with the Family Food OS display name and hello@ reply-to, never a custom address", async () => {
-    const send = vi.fn(async () => ({ sent: true as const }));
+    const send = vi.fn(async (_template: string, _to: string, _options: BillingSendOptions) => ({ sent: true as const }));
     await sendAndLogBillingEmail({ send, log: okLog() }, args);
-    const options = send.mock.calls[0][2] as Record<string, unknown>;
+    const options = send.mock.calls[0][2];
     expect(options.fromName).toBe("Family Food OS");
     expect(BILLING_FROM_NAME).toBe("Family Food OS");
     expect(options.replyTo).toBe("hello@familyfoodos.com");
