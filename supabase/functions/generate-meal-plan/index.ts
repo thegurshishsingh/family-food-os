@@ -7,6 +7,7 @@ import { copyLeftoverSources } from "../_shared/leftovers.ts";
 import { addDaysToDateString, computePlanWeekStart, getMondayForDate, resolveUserLocalDate } from "../_shared/weekDates.ts";
 import { decideWeekReplace, resolveTargetWeekStart, restrictSetupToDays } from "../_shared/weekReplace.ts";
 import { buildGroceryListFromDays, buildGroceriesAfterReplace } from "../_shared/groceryBuilder.ts";
+import { billingRequiredResponse, hasBillingAccess, parseBillingEnvironment } from "../_shared/billing-rules.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -37,7 +38,7 @@ serve(async (req) => {
     } = await userClient.auth.getUser();
     if (authError || !user) throw new Error("Unauthorized");
 
-    const { household_id, setup: rawSetup, local_date, timezone, replace_confirmed } = await req.json();
+    const { household_id, setup: rawSetup, local_date, timezone, replace_confirmed, environment } = await req.json();
     let setup = rawSetup;
     if (!household_id) throw new Error("household_id required");
 
@@ -48,6 +49,16 @@ serve(async (req) => {
       .eq("owner_id", user.id)
       .single();
     if (!household) throw new Error("Household not found");
+
+    const billingEnvironment = parseBillingEnvironment(environment);
+    const { count: priorPlanCount, error: priorPlanError } = await supabaseClient
+      .from("weekly_plans")
+      .select("id", { count: "exact", head: true })
+      .eq("household_id", household_id);
+    if (priorPlanError) throw priorPlanError;
+    if ((priorPlanCount ?? 0) > 0 && !(await hasBillingAccess(userClient, user.id, billingEnvironment))) {
+      return billingRequiredResponse(corsHeaders);
+    }
 
     // Determine week_start from the user's local date (never server UTC).
     // A full-week plan generated on a Monday is for the current week, unless the

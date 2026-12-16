@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
+import { billingRequiredResponse, hasBillingAccess, parseBillingEnvironment } from "../_shared/billing-rules.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,7 +32,7 @@ serve(async (req) => {
     } = await userClient.auth.getUser();
     if (authError || !user) throw new Error("Unauthorized");
 
-    const { plan_day_id, household_id, action, selected_meal } = await req.json();
+    const { plan_day_id, household_id, action, selected_meal, environment } = await req.json();
     if (!plan_day_id || !household_id) throw new Error("plan_day_id and household_id required");
 
     // Resolve resources with the caller's permissions before any AI call or write.
@@ -64,6 +65,11 @@ serve(async (req) => {
       .eq("household_id", household.id)
       .single();
     if (planError || !currentPlan) return unavailable();
+
+    const billingEnvironment = parseBillingEnvironment(environment);
+    if (!(await hasBillingAccess(userClient, user.id, billingEnvironment))) {
+      return billingRequiredResponse(corsHeaders);
+    }
 
     const confirmWithoutAI =
       action === "confirm" &&
