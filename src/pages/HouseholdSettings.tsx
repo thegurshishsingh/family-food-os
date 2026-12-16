@@ -447,6 +447,7 @@ const HouseholdSettings = () => {
                   <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setTakeoutFreq(Math.min(7, takeoutFreq + 1))}>+</Button>
                 </div>
               </div>
+              <p className="text-sm text-muted-foreground">Changes apply to your next plan.</p>
             </CardContent>
           </Card>
 
