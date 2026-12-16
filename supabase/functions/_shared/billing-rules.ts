@@ -81,6 +81,65 @@ export function checkoutOffer(statuses: Array<string | null | undefined>): {
   return { blocked, trialDays: known.length === 0 ? TRIAL_DAYS : 0 };
 }
 
+// A subscription is "set to cancel" when Stripe holds an end date for it
+// (cancel_at, what the billing portal sets) or the older end-of-period flag.
+// Works on both the Stripe object and the stored row.
+export function isSetToCancel(
+  subscription: { cancel_at?: unknown; cancel_at_period_end?: boolean | null } | null | undefined,
+): boolean {
+  return !!subscription && (subscription.cancel_at != null || subscription.cancel_at_period_end === true);
+}
+
+// The "your card will be charged" reminder must not go to a family that has
+// already cancelled: nothing will be charged.
+export function shouldSendTrialReminder(
+  subscription: { cancel_at?: unknown; cancel_at_period_end?: boolean | null },
+): boolean {
+  return !isSetToCancel(subscription);
+}
+
+function isoFromUnix(seconds: number | null | undefined): string | null {
+  return seconds ? new Date(seconds * 1000).toISOString() : null;
+}
+
+// The stored row for a Stripe subscription. Returns null when the
+// subscription is not linked to a user.
+export function subscriptionRowFromStripe(
+  subscription: any,
+  environment: BillingEnvironment,
+  existingPastDueSince: string | null | undefined,
+  now = new Date(),
+) {
+  const userId = subscription?.metadata?.userId as string | undefined;
+  if (!userId) return null;
+  const item = subscription.items?.data?.[0];
+  const priceId = (item?.price?.lookup_key
+    || item?.price?.metadata?.lovable_external_id
+    || item?.price?.id) as string;
+  // Period fields sit on the item in current API versions; keep the fallback.
+  const periodStart = item?.current_period_start ?? subscription.current_period_start;
+  const periodEnd = item?.current_period_end ?? subscription.current_period_end;
+  const status = subscription.status as string;
+  const customer = subscription.customer;
+  const product = item?.price?.product;
+  return {
+    user_id: userId,
+    stripe_subscription_id: subscription.id as string,
+    stripe_customer_id: (typeof customer === "string" ? customer : customer?.id ?? "") as string,
+    product_id: (typeof product === "string" ? product : product?.id) as string,
+    price_id: priceId,
+    status,
+    trial_end: isoFromUnix(subscription.trial_end),
+    current_period_start: isoFromUnix(periodStart),
+    current_period_end: isoFromUnix(periodEnd),
+    cancel_at: isoFromUnix(subscription.cancel_at),
+    cancel_at_period_end: subscription.cancel_at_period_end === true,
+    past_due_since: status === "past_due" ? existingPastDueSince ?? now.toISOString() : null,
+    environment,
+    updated_at: now.toISOString(),
+  };
+}
+
 export function isFoundingPriceId(priceId: string): boolean {
   return priceId.startsWith("founding_family_");
 }

@@ -1,0 +1,2 @@
+ALTER TABLE public.subscriptions ADD COLUMN IF NOT EXISTS cancel_at timestamptz;
+COMMENT ON COLUMN public.subscriptions.cancel_at IS 'When Stripe will end the subscription (set by a billing-portal cancel). Null when not set to cancel.';

@@ -98,7 +98,34 @@ export function trialDaysLeft(trialEnd: string | null | undefined, now = new Dat
   return Math.max(0, Math.ceil((end - now.getTime()) / (24 * 60 * 60 * 1000)));
 }
 
-export { checkoutOffer } from "../../supabase/functions/_shared/billing-rules";
+export { checkoutOffer, isSetToCancel } from "../../supabase/functions/_shared/billing-rules";
+import { isSetToCancel } from "../../supabase/functions/_shared/billing-rules";
+
+export interface BillingSubscriptionView {
+  status?: string | null;
+  trial_end?: string | null;
+  current_period_end?: string | null;
+  cancel_at?: string | null;
+  cancel_at_period_end?: boolean | null;
+}
+
+// What Settings > Billing says about a subscription the family has cancelled
+// but that has not ended yet. Null when it is not set to cancel (or already ended).
+export function cancellationNotice(
+  subscription: BillingSubscriptionView | null | undefined,
+  formatDate: (value: string) => string,
+): string | null {
+  if (!subscription || !isSetToCancel(subscription)) return null;
+  if (subscription.status === "trialing") {
+    const end = subscription.cancel_at ?? subscription.trial_end;
+    return end ? `Free trial · ends ${formatDate(end)}. You won't be charged.` : "Free trial. You won't be charged.";
+  }
+  if (subscription.status === "active" || subscription.status === "past_due") {
+    const end = subscription.cancel_at ?? subscription.current_period_end;
+    return end ? `Your plan ends on ${formatDate(end)}.` : "Your plan is set to end.";
+  }
+  return null;
+}
 
 // The promise the picker makes. A family that has subscribed before gets no
 // second free trial, so the copy must not say "14 days free" to them.

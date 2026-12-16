@@ -2,7 +2,12 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.25.76";
 import { createStripeClient, type StripeEnv, verifyWebhook } from "../_shared/stripe.ts";
-import { billingPriceDetails, formatBillingPrice } from "../_shared/billing-rules.ts";
+import {
+  billingPriceDetails,
+  formatBillingPrice,
+  shouldSendTrialReminder,
+  subscriptionRowFromStripe,
+} from "../_shared/billing-rules.ts";
 import { sendTemplateEmail } from "../_shared/transactional-email-templates/send-email.ts";
 import { sendAndLogBillingEmail } from "../_shared/billing-email.ts";
 
@@ -19,27 +24,11 @@ function getSupabase() {
 
 const MANAGE_URL = "https://www.familyfoodos.com/settings#billing";
 
-function isoFromUnix(seconds: number | null | undefined): string | null {
-  return seconds ? new Date(seconds * 1000).toISOString() : null;
-}
-
-function customerId(value: unknown): string {
-  return typeof value === "string" ? value : (value as { id?: string } | null)?.id ?? "";
-}
-
 async function syncSubscription(subscription: any, env: StripeEnv) {
-  const userId = subscription.metadata?.userId;
-  if (!userId) {
+  if (!subscription.metadata?.userId) {
     console.error("No userId in subscription metadata", subscription.id);
     return null;
   }
-
-  const item = subscription.items?.data?.[0];
-  const priceId = item?.price?.lookup_key
-    || item?.price?.metadata?.lovable_external_id
-    || item?.price?.id;
-  const periodStart = item?.current_period_start ?? subscription.current_period_start;
-  const periodEnd = item?.current_period_end ?? subscription.current_period_end;
 
   const { data: existing, error: existingError } = await getSupabase()
     .from("subscriptions")
@@ -48,30 +37,14 @@ async function syncSubscription(subscription: any, env: StripeEnv) {
     .maybeSingle();
   if (existingError) throw existingError;
 
-  const status = subscription.status as string;
-  const row = {
-    user_id: userId,
-    stripe_subscription_id: subscription.id,
-    stripe_customer_id: customerId(subscription.customer),
-    product_id: typeof item?.price?.product === "string" ? item.price.product : item?.price?.product?.id,
-    price_id: priceId,
-    status,
-    trial_end: isoFromUnix(subscription.trial_end),
-    current_period_start: isoFromUnix(periodStart),
-    current_period_end: isoFromUnix(periodEnd),
-    cancel_at_period_end: subscription.cancel_at_period_end || false,
-    past_due_since: status === "past_due"
-      ? existing?.past_due_since ?? new Date().toISOString()
-      : null,
-    environment: env,
-    updated_at: new Date().toISOString(),
-  };
+  const row = subscriptionRowFromStripe(subscription, env, existing?.past_due_since as string | null | undefined);
+  if (!row) return null;
 
   const { error } = await getSupabase().from("subscriptions").upsert(row, {
     onConflict: "stripe_subscription_id",
   });
   if (error) throw error;
-  return { userId, priceId: priceId as string, status };
+  return { userId: row.user_id, priceId: row.price_id, status: row.status };
 }
 
 async function sendBillingEmail(
@@ -154,7 +127,9 @@ async function handleWebhook(req: Request, env: StripeEnv) {
     case "customer.subscription.trial_will_end": {
       const subscription = event.data.object;
       const synced = await syncSubscription(subscription, env);
-      if (synced) {
+      if (synced && !shouldSendTrialReminder(subscription)) {
+        console.log("Billing email skipped", "billing-trial-reminder", "subscription is set to cancel");
+      } else if (synced) {
         await sendBillingEmail(
           "billing-trial-reminder",
           synced.userId,

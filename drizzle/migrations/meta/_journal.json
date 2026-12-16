@@ -85,6 +85,13 @@
       "when": 1797395239034,
       "tag": "0011_billing_access_caller_only",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797398335091,
+      "tag": "0012_add_subscription_cancel_at",
+      "breakpoints": true
     }
   ]
 }
