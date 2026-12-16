@@ -14,7 +14,7 @@ import {
   SITE_URL,
   guidesByCategory,
 } from "@/content/guides";
-import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PUBLIC_SIGNUP_OPEN } from "@/config/launch";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
 const Guides = () => {
   const featured = GUIDES.find((g) => g.featured) ?? GUIDES[0];
@@ -186,7 +186,7 @@ const Guides = () => {
               asChild
             >
               <Link to={PRIMARY_CTA_HREF}>
-                {PUBLIC_SIGNUP_OPEN ? "Start your first week — free" : PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
+                {PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
           </div>

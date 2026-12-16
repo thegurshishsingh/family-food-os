@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import LandingHeader from "@/components/landing/LandingHeader";
 import GuidesFooter from "@/components/guides/GuidesFooter";
 import { OG_IMAGE, SITE_URL } from "@/content/guides";
-import { PRIMARY_CTA_LABEL, PUBLIC_SIGNUP_OPEN } from "@/config/launch";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, SIGNUP_OPEN } from "@/config/launch";
 
 const eyebrow = "text-xs font-semibold uppercase tracking-[0.18em]";
 const headingClass = "font-sans font-bold tracking-tight text-foreground";
@@ -21,14 +21,14 @@ const Switching = () => {
   const rawFrom = searchParams.get("from")?.toLowerCase();
   const fromParam = rawFrom === "mealime" || rawFrom === "ollie" ? rawFrom : null;
 
-  const studyHref = fromParam
+  const studyHref = SIGNUP_OPEN ? PRIMARY_CTA_HREF : fromParam
     ? `/real-week-project?from=${fromParam}#join`
     : "/real-week-project#join";
 
   const canonical = `${SITE_URL}/switching`;
   const pageTitle = "Coming from Mealime or Ollie? | Family Food OS";
   const pageDescription =
-    "We're sorry you lost your dinner planner. Start fresh with a weekly dinner plan and grocery list built around your real week, free through The Real Week Project.";
+    `We're sorry you lost your dinner planner. Start fresh with a weekly dinner plan and grocery list built around your real week, ${SIGNUP_OPEN ? "starting with 14 days free" : "free through The Real Week Project"}.`;
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -159,7 +159,7 @@ const Switching = () => {
                 asChild
               >
                 <Link to={studyHref}>
-                  {PUBLIC_SIGNUP_OPEN ? "Join The Real Week Project, free" : PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
+                  {PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
             </div>

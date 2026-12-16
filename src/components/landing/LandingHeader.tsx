@@ -3,7 +3,7 @@ import { ArrowRight, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Logo from "@/components/Logo";
 import { resolveHeaderLabels } from "./headerI18n";
-import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PUBLIC_SIGNUP_OPEN } from "@/config/launch";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PRIMARY_CTA_SHORT_LABEL } from "@/config/launch";
 
 /**
  * Breakpoint-aware landing header.
@@ -31,14 +31,13 @@ const HEADER_LABEL_CLASSES =
 
 const LandingHeader = ({ locale }: LandingHeaderProps) => {
   const localeLabels = resolveHeaderLabels(locale);
-  const labels = PUBLIC_SIGNUP_OPEN
-    ? localeLabels
-    : {
-        ...localeLabels,
-        ctaFull: PRIMARY_CTA_LABEL,
-        ctaShort: PRIMARY_CTA_LABEL,
-        maxChars: { ...localeLabels.maxChars, ctaFull: 22, ctaShort: 22 },
-      };
+  // The launch state, not the locale, decides the button label.
+  const labels = {
+    ...localeLabels,
+    ctaFull: PRIMARY_CTA_LABEL,
+    ctaShort: PRIMARY_CTA_SHORT_LABEL,
+    maxChars: { ...localeLabels.maxChars, ctaFull: 22, ctaShort: 22 },
+  };
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 glass-strong border-b border-border/30 overflow-hidden">

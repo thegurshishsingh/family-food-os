@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, ChefHat } from "lucide-react";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
-import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
+import { FINAL_CTA_TRUST_ROW, PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
 const FinalCTA = () => {
   const { fadeUp, viewport, initialState } = useScrollReveal();
@@ -40,7 +40,7 @@ const FinalCTA = () => {
           {/* Trust row */}
           <div className="mt-8 flex items-center justify-center">
             <p className="text-xs text-foreground/80">
-              No credit card needed · Set up in 5 minutes · Cancel anytime
+              {FINAL_CTA_TRUST_ROW}
             </p>
           </div>
 

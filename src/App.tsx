@@ -9,7 +9,8 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-route
 import { useEffect } from "react";
 import { captureFirstTouch } from "@/lib/study-attribution";
 import StudyChannelRedirect from "./pages/StudyChannelRedirect";
-import { AuthProvider } from "@/hooks/useAuth";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { recordAccountCreated } from "@/lib/signupAttribution";
 import { RequireAuth, RequireHousehold, RedirectIfAuthed } from "@/components/RouteGuards";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
@@ -18,7 +19,7 @@ import Onboarding from "./pages/Onboarding";
 import Planner from "./pages/Planner";
 import Guides from "./pages/Guides";
 import GuideArticle from "./pages/GuideArticle";
-import TheRealWeekProject from "./pages/TheRealWeekProject";
+import RealWeekProjectRoute from "./pages/RealWeekProjectRoute";
 import DinnerPatternReport from "./pages/DinnerPatternReport";
 import StudySignupsAdmin from "./pages/StudySignupsAdmin";
 import AdminAnalytics from "./pages/AdminAnalytics";
@@ -47,13 +48,17 @@ const AppRoutes = () => {
   useEffect(() => {
     captureFirstTouch(location.search, location.pathname, document.referrer);
   }, [location.search, location.pathname]);
+  const { user } = useAuth();
+  useEffect(() => {
+    if (user) void recordAccountCreated(user);
+  }, [user?.id]);
   return (
     <Routes>
       <Route path="/" element={<Index />} />
       <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
       <Route path="/guides" element={<Guides />} />
       <Route path="/guides/the-dinner-pattern-report" element={<DinnerPatternReport />} />
-      <Route path="/real-week-project" element={<TheRealWeekProject />} />
+      <Route path="/real-week-project" element={<RealWeekProjectRoute />} />
       <Route path="/go/:code" element={<StudyChannelRedirect />} />
       <Route path="/switching" element={<Switching />} />
       <Route path="/coming-from-mealime" element={<Navigate to="/switching?from=mealime" replace />} />

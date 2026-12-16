@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import Logo from "@/components/Logo";
-import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, SIGNUP_OPEN } from "@/config/launch";
 
 /** Compact footer shared across the Guides resource library + articles. */
 const GuidesFooter = () => (
@@ -36,12 +36,14 @@ const GuidesFooter = () => (
             >
               The Dinner Pattern Report
             </Link>
-            <Link
-              to="/real-week-project"
-              className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline"
-            >
-              The Real Week Project
-            </Link>
+            {!SIGNUP_OPEN && (
+              <Link
+                to="/real-week-project"
+                className="block text-xs text-primary-foreground transition-colors hover:text-primary-foreground hover:underline"
+              >
+                The Real Week Project
+              </Link>
+            )}
           </div>
           <div className="space-y-2">
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-primary-foreground">

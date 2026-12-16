@@ -92,6 +92,13 @@
       "when": 1797398335091,
       "tag": "0012_add_subscription_cancel_at",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797399015405,
+      "tag": "0013_admin_signup_sources",
+      "breakpoints": true
     }
   ]
 }

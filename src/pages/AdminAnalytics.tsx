@@ -6,6 +6,7 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { Button } from "@/components/ui/button";
 import WeeklyPlanReadyAnalytics from "@/components/WeeklyPlanReadyAnalytics";
 import RetentionSection from "@/components/admin/RetentionSection";
+import SignupSourcesSection from "@/components/admin/SignupSourcesSection";
 
 const AdminAnalytics = () => {
   const { user, loading: authLoading } = useAuth();
@@ -68,6 +69,8 @@ const AdminAnalytics = () => {
           </div>
 
           <RetentionSection />
+
+          <SignupSourcesSection />
 
           <WeeklyPlanReadyAnalytics />
         </div>

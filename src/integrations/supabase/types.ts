@@ -1190,6 +1190,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_admin_signup_sources: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          campaign: string
+          latest_signup: string
+          medium: string
+          signups: number
+          source: string
+        }[]
+      }
       get_admin_study_signups: {
         Args: Record<PropertyKey, never>
         Returns: {

@@ -13,7 +13,7 @@ import {
   PRIMARY_CTA_HREF,
   PRIMARY_CTA_LABEL,
   PUBLIC_LAUNCH_DATE,
-  PUBLIC_SIGNUP_OPEN,
+  SIGNUP_OPEN,
   STUDY_CAPACITY,
   STUDY_MODE_KEY,
   STUDY_SIGNUP_EMAIL_KEY,
@@ -21,6 +21,8 @@ import {
 
 const Signup = () => {
   const [studyMode] = useState(() => {
+    // Once sign-up is open there is no study mode: ?study=1 and the old study keys are ignored.
+    if (SIGNUP_OPEN) return false;
     const queryStudy = new URLSearchParams(window.location.search).get("study") === "1";
     return queryStudy || sessionStorage.getItem(STUDY_MODE_KEY) === "1";
   });
@@ -44,7 +46,7 @@ const Signup = () => {
   });
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("study") === "1") {
+    if (!SIGNUP_OPEN && new URLSearchParams(window.location.search).get("study") === "1") {
       sessionStorage.setItem(STUDY_MODE_KEY, "1");
     }
     if (studyMode) {
@@ -129,7 +131,7 @@ const Signup = () => {
     }
   };
 
-  if (!PUBLIC_SIGNUP_OPEN && !studyMode) {
+  if (!SIGNUP_OPEN && !studyMode) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <div className="w-full max-w-sm">

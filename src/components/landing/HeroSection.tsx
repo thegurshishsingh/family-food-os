@@ -2,11 +2,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Clock, Gauge, Timer, ChefHat, PackageOpen, Truck } from "lucide-react";
+import { ArrowRight, Gauge, Timer, ChefHat, PackageOpen, Truck } from "lucide-react";
 import { PhoneFrame, WeeklyPlanScreen } from "./screens";
 import { FloatingStatCard } from "./primitives";
 import { useMealMode } from "./MealModeContext";
-import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PUBLIC_LAUNCH_DATE, PUBLIC_SIGNUP_OPEN, STUDY_CAPACITY } from "@/config/launch";
+import { HERO_LINE, HERO_PILL, PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
 const rotatingWords = [
   "decided.",
@@ -53,6 +53,11 @@ const HeroSection = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
+            {HERO_PILL && (
+              <p className="mb-4 inline-flex max-w-full rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                {HERO_PILL}
+              </p>
+            )}
             <h1 className="text-[clamp(1.95rem,8.5vw,2.6rem)] leading-[1.1] sm:text-5xl md:text-6xl font-serif font-semibold tracking-tight text-foreground mb-5">
               <span className="block">A whole week of</span>
               <span className="block sm:whitespace-nowrap">
@@ -92,14 +97,7 @@ const HeroSection = () => {
                 </Link>
               </Button>
               <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                {PUBLIC_SIGNUP_OPEN ? (
-                  <>
-                    <Clock className="w-3.5 h-3.5 text-primary" />
-                    5-min setup · smarter every week
-                  </>
-                ) : (
-                  `Open to everyone on ${PUBLIC_LAUNCH_DATE}. Our first ${STUDY_CAPACITY} families start now, free.`
-                )}
+                {HERO_LINE}
               </p>
             </div>
           </motion.div>

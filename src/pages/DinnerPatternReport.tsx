@@ -18,7 +18,7 @@ import { IconTile, ShowcaseStage } from "@/components/landing/primitives";
 import { InsightsScreen, SavingsScreen } from "@/components/landing/screens";
 import { GUIDES, OG_IMAGE, SITE_URL, getGuide } from "@/content/guides";
 import GuideCard from "@/components/guides/GuideCard";
-import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PUBLIC_SIGNUP_OPEN } from "@/config/launch";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
 
 const FINDINGS = [
   {
@@ -157,7 +157,7 @@ const DinnerPatternReport = () => {
                     asChild
                   >
                     <Link to={PRIMARY_CTA_HREF}>
-                      {PUBLIC_SIGNUP_OPEN ? "Get your report — free" : PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
+                      {PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
                     </Link>
                   </Button>
                   <Button variant="ghost" size="lg" className="rounded-xl" asChild>
@@ -281,7 +281,7 @@ const DinnerPatternReport = () => {
                 asChild
               >
                 <Link to={PRIMARY_CTA_HREF}>
-                  {PUBLIC_SIGNUP_OPEN ? "Start your first week — free" : PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
+                  {PRIMARY_CTA_LABEL} <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
             </div>

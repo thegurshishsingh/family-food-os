@@ -22,7 +22,7 @@ import FamilyVoices from "@/components/landing/FamilyVoices";
 import FinalCTA from "@/components/landing/FinalCTA";
 import { motion } from "framer-motion";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
-import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
+import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, SIGNUP_OPEN } from "@/config/launch";
 
 const Landing = () => {
   const { fadeUp, viewport, initialState } = useScrollReveal();
@@ -152,7 +152,7 @@ const Landing = () => {
                   <a href="#how-it-works" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">How it works</a>
                   <a href="#why-different" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Why we're different</a>
                   <Link to="/guides" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Guides</Link>
-                  <Link to="/real-week-project" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">The Real Week Project</Link>
+                  {!SIGNUP_OPEN && <Link to="/real-week-project" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">The Real Week Project</Link>}
                   <Link to="/switching" className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">Switching from Mealime or Ollie?</Link>
                   <Link to={PRIMARY_CTA_HREF} className="block text-primary-foreground hover:text-primary-foreground hover:underline transition-colors text-xs">{PRIMARY_CTA_LABEL}</Link>
                 </div>
