@@ -64,6 +64,20 @@
       "when": 1796354652444,
       "tag": "0008_household_uniqueness_and_logged_dinners",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797394024492,
+      "tag": "0009_add_test_subscriptions_and_billing_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797394036322,
+      "tag": "0010_optimize_subscription_owner_read_policy",
+      "breakpoints": true
     }
   ]
 }

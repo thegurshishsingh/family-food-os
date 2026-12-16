@@ -1,0 +1,99 @@
+export const FOUNDING_PRICE_CUTOFF = "2027-01-31";
+export const PAST_DUE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type BillingInterval = "month" | "year";
+
+export interface BillingPrice {
+  id: string;
+  amountCents: number;
+  interval: BillingInterval;
+  founding: boolean;
+}
+
+export const BILLING_PRICES: BillingPrice[] = [
+  { id: "family_food_os_monthly", amountCents: 799, interval: "month", founding: false },
+  { id: "family_food_os_yearly", amountCents: 5900, interval: "year", founding: false },
+  { id: "founding_family_monthly", amountCents: 499, interval: "month", founding: true },
+  { id: "founding_family_yearly", amountCents: 3900, interval: "year", founding: true },
+];
+
+function dateKeyInChicago(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Chicago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+export function isFoundingPricingAvailable(now = new Date()): boolean {
+  return dateKeyInChicago(now) <= FOUNDING_PRICE_CUTOFF;
+}
+
+export function availableBillingPrices(now = new Date()): BillingPrice[] {
+  const founding = isFoundingPricingAvailable(now);
+  return BILLING_PRICES.filter((price) => price.founding === founding);
+}
+
+export function billingPriceById(priceId: string | null | undefined): BillingPrice | null {
+  return BILLING_PRICES.find((price) => price.id === priceId) ?? null;
+}
+
+export function formatBillingPrice(price: BillingPrice): string {
+  const amount = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: price.amountCents % 100 === 0 ? 0 : 2,
+  }).format(price.amountCents / 100);
+  return `${amount}/${price.interval}`;
+}
+
+export interface BillingAccessInput {
+  isStudyFamily?: boolean;
+  isAdmin?: boolean;
+  status?: string | null;
+  pastDueSince?: string | Date | null;
+  now?: Date;
+}
+
+export interface BillingAccess {
+  allowed: boolean;
+  showPastDueBanner: boolean;
+  requiresTrial: boolean;
+}
+
+export function getBillingAccess({
+  isStudyFamily = false,
+  isAdmin = false,
+  status = null,
+  pastDueSince = null,
+  now = new Date(),
+}: BillingAccessInput): BillingAccess {
+  if (isStudyFamily || isAdmin) {
+    return { allowed: true, showPastDueBanner: false, requiresTrial: false };
+  }
+
+  if (status === "trialing" || status === "active") {
+    return { allowed: true, showPastDueBanner: false, requiresTrial: false };
+  }
+
+  const pastDueStart = pastDueSince ? new Date(pastDueSince).getTime() : Number.NaN;
+  const withinPastDueGrace = status === "past_due"
+    && Number.isFinite(pastDueStart)
+    && now.getTime() - pastDueStart <= PAST_DUE_GRACE_MS;
+
+  return {
+    allowed: withinPastDueGrace,
+    showPastDueBanner: withinPastDueGrace,
+    requiresTrial: !withinPastDueGrace,
+  };
+}
+
+export function trialDaysLeft(trialEnd: string | null | undefined, now = new Date()): number {
+  if (!trialEnd) return 0;
+  const end = new Date(trialEnd).getTime();
+  if (!Number.isFinite(end)) return 0;
+  return Math.max(0, Math.ceil((end - now.getTime()) / (24 * 60 * 60 * 1000)));
+}
