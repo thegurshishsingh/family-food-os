@@ -4,6 +4,7 @@ import { z } from "npm:zod@3.25.76";
 import { createStripeClient, type StripeEnv, verifyWebhook } from "../_shared/stripe.ts";
 import { billingPriceDetails, formatBillingPrice } from "../_shared/billing-rules.ts";
 import { sendTemplateEmail } from "../_shared/transactional-email-templates/send-email.ts";
+import { sendAndLogBillingEmail } from "../_shared/billing-email.ts";
 
 let _supabase: ReturnType<typeof createClient> | null = null;
 function getSupabase() {
@@ -17,7 +18,6 @@ function getSupabase() {
 }
 
 const MANAGE_URL = "https://www.familyfoodos.com/settings#billing";
-const FROM_BILLING = "Family Food OS <hello@familyfoodos.com>";
 
 function isoFromUnix(seconds: number | null | undefined): string | null {
   return seconds ? new Date(seconds * 1000).toISOString() : null;
@@ -80,19 +80,20 @@ async function sendBillingEmail(
   idempotencyKey: string,
   templateData: Record<string, unknown>,
 ) {
-  try {
-    const { data: { user }, error } = await getSupabase().auth.admin.getUserById(userId);
-    if (error || !user?.email) throw error ?? new Error("User email not found");
-    const result = await sendTemplateEmail(templateName, user.email, {
-      templateData,
-      idempotencyKey,
-      from: FROM_BILLING,
-      replyTo: "hello@familyfoodos.com",
-    });
-    console.log("Billing email result", templateName, result.sent ? "sent" : result.reason);
-  } catch (error) {
-    console.error("Billing email failed", templateName, error);
+  const { data: { user }, error } = await getSupabase().auth.admin.getUserById(userId);
+  if (error || !user?.email) {
+    console.error("Billing email failed", templateName, error ?? "User email not found");
+    return;
   }
+  const outcome = await sendAndLogBillingEmail(
+    {
+      send: sendTemplateEmail,
+      log: async (row) => await getSupabase().from("email_send_log").insert(row),
+    },
+    { templateName, recipientEmail: user.email, idempotencyKey, templateData },
+  );
+  if (outcome.status === "failed") console.error("Billing email failed", templateName, outcome.errorMessage);
+  else console.log("Billing email result", templateName, outcome.status);
 }
 
 function trialEmailData(subscription: any, priceId: string) {
