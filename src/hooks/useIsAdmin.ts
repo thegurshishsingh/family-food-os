@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchIsCurrentUserAdmin } from "@/lib/currentUserAdmin";
 import { useAuth } from "@/hooks/useAuth";
 
 export const useIsAdmin = () => {
@@ -17,12 +17,9 @@ export const useIsAdmin = () => {
         }
         return;
       }
-      const { data } = await supabase.rpc("has_role", {
-        _user_id: user.id,
-        _role: "admin",
-      });
+      const admin = await fetchIsCurrentUserAdmin(user.id).catch(() => false);
       if (active) {
-        setIsAdmin(Boolean(data));
+        setIsAdmin(admin);
         setLoading(false);
       }
     };

@@ -44,7 +44,7 @@ import NextWeekOneTapCard from "@/components/planner/NextWeekOneTapCard";
 import WeekRecapCard from "@/components/planner/WeekRecapCard";
 import { useWeekRecap } from "@/hooks/useWeekRecap";
 import { addDaysToDateString } from "@/lib/weekDates";
-import { useBilling } from "@/hooks/useBilling";
+import { useBilling, useRefreshBillingAfterCheckout } from "@/hooks/useBilling";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { isBillingRequiredError } from "@/lib/billingErrors";
 import { TrialPickerDialog } from "@/components/billing/TrialPickerDialog";
@@ -117,6 +117,7 @@ const Planner = () => {
   const location = useLocation();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  useRefreshBillingAfterCheckout(searchParams.get("checkout") === "success", billing.refresh);
 
   // Handle handoff from automatic first-plan generation after onboarding.
   useEffect(() => {

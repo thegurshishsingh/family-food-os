@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useBilling } from "@/hooks/useBilling";
 import { billingPriceById, formatBillingPrice } from "@/lib/billing";
@@ -9,7 +10,7 @@ function formatDate(value: string | null | undefined): string {
 }
 
 export function BillingSection() {
-  const { loading, isStudyFamily, isAdmin, subscription, access } = useBilling();
+  const { loading, error, refresh, isStudyFamily, isAdmin, subscription, access } = useBilling();
   const price = billingPriceById(subscription?.price_id);
   const status = isStudyFamily
     ? "Included with The Real Week Project"
@@ -29,7 +30,12 @@ export function BillingSection() {
     <Card id="billing">
       <CardHeader><CardTitle className="font-serif text-lg">Billing</CardTitle></CardHeader>
       <CardContent className="space-y-3">
-        {loading ? <p className="text-sm text-muted-foreground">Loading billing…</p> : (
+        {loading ? <p className="text-sm text-muted-foreground">Loading billing…</p> : error ? (
+          <div className="space-y-2" role="alert">
+            <p className="text-sm text-destructive">We couldn't load your billing details.</p>
+            <Button variant="outline" size="sm" onClick={() => void refresh()}>Try again</Button>
+          </div>
+        ) : (
           <>
             <div>
               <p className="text-sm font-medium text-foreground">{status}</p>
