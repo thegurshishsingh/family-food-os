@@ -38,7 +38,7 @@ const FAQS = [
   {
     question: "Is there a free version?",
     answer:
-      "Every new family gets 14 days free to try the full app. After that, it's $7.99 a month or $59 a year. Families who join by January 31, 2027 lock in a founding-family rate of $4.99 a month or $39 a year. You can cancel any time before your trial ends and you won't be charged — and we'll remind you before your first charge.",
+      "Every new family gets 14 days free to try the full app. You add your card after seeing your first weekly plan, and nothing is charged for 14 days. After that, it's $7.99 a month or $59 a year. Families who start checkout by January 31, 2027 lock in a founding-family rate of $4.99 a month or $39 a year. Cancel any time before your trial ends and you won't be charged — and we'll remind you before your first charge.",
   },
 ];
 

@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { CalendarDays, ShoppingCart, Settings, LogOut, User, History, Bell } from "lucide-react";
 import Logo from "@/components/Logo";
 import { getNameInitials } from "@/lib/displayName";
+import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 
 const NAV = [
   { to: "/planner", label: "Weekly plan", icon: CalendarDays },
@@ -44,6 +45,7 @@ const AppLayout = ({ children }: { children: ReactNode }) => {
 
   return (
     <div className="relative min-h-screen bg-background overflow-x-hidden">
+      <PaymentTestModeBanner />
       {/* Ambient theme wash — mirrors the landing page aesthetic */}
       <div className="fixed inset-0 -z-10 pointer-events-none gradient-mesh" aria-hidden="true" />
       <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden" aria-hidden="true">

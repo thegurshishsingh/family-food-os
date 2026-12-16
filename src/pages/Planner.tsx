@@ -44,6 +44,11 @@ import NextWeekOneTapCard from "@/components/planner/NextWeekOneTapCard";
 import WeekRecapCard from "@/components/planner/WeekRecapCard";
 import { useWeekRecap } from "@/hooks/useWeekRecap";
 import { addDaysToDateString } from "@/lib/weekDates";
+import { useBilling } from "@/hooks/useBilling";
+import { getStripeEnvironment } from "@/lib/stripe";
+import { isBillingRequiredError } from "@/lib/billingErrors";
+import { TrialPickerDialog } from "@/components/billing/TrialPickerDialog";
+import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
 
 type PlanType = "full_week" | "partial_week" | null;
 
@@ -66,6 +71,10 @@ const withPerServingNutrition = (day: PlanDay, householdServings: number): PlanD
 const Planner = () => {
   const { user } = useAuth();
   const { household, preferences, loading: hhLoading, refresh: refreshHousehold } = useHousehold();
+  const billing = useBilling();
+  const billingEnvironment = getStripeEnvironment();
+  const [trialPickerOpen, setTrialPickerOpen] = useState(false);
+  const [firstPlanTrialPending, setFirstPlanTrialPending] = useState(false);
   const householdSize = household ? Math.max(1, (household.num_adults || 0) + (household.num_children || 0)) : 4;
   const [plan, setPlan] = useState<WeeklyPlan | null>(null);
   const [days, setDays] = useState<PlanDay[]>([]);
@@ -115,12 +124,19 @@ const Planner = () => {
     if (!state) return;
     if (state.firstPlanReady) {
       setGenerationMessage("Your week is ready.");
+      setFirstPlanTrialPending(true);
     } else if (state.firstPlanFailed) {
       setFirstPlanFallbackNotice(true);
       setShowReplanSetup(true);
     }
     navigate(location.pathname + location.search, { replace: true, state: null });
   }, [location.pathname, location.search, location.state, navigate]);
+
+  useEffect(() => {
+    if (!firstPlanTrialPending || !plan || billing.loading) return;
+    if (!billing.error && !billing.access.allowed) setTrialPickerOpen(true);
+    setFirstPlanTrialPending(false);
+  }, [billing.access.allowed, billing.error, billing.loading, firstPlanTrialPending, plan]);
 
   const jsDay = new Date().getDay();
   const actualTodayDow = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon..6=Sun
@@ -390,12 +406,18 @@ const Planner = () => {
 
   const generatePlan = async (setupData?: PlanSetupData, isReplan?: boolean, oneTapCase?: OneTapPlanCase) => {
     if (!household || generating) return;
+    const isFirstPlan = !hasAnyPriorPlan;
+    if (!isFirstPlan && !billing.loading && !billing.error && !billing.access.allowed) {
+      setTrialPickerOpen(true);
+      return;
+    }
     setGenerating(true);
     try {
       const body: any = {
         household_id: household.id,
         local_date: getLocalDateString(),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        environment: billingEnvironment,
       };
       if (setupData) {
         body.setup = {
@@ -417,6 +439,10 @@ const Planner = () => {
       }
       const { data, error } = await supabase.functions.invoke("generate-meal-plan", { body });
       if (error) {
+        if (await isBillingRequiredError(error)) {
+          setTrialPickerOpen(true);
+          return;
+        }
         const conflict = await readPlanConflict(error);
         if (conflict) throw new Error(planConflictMessage(conflict));
         throw error;
@@ -463,6 +489,7 @@ const Planner = () => {
       }
 
       await Promise.all([loadPlan(), refreshHousehold(), loadCarriedMeals()]);
+      if (isFirstPlan) setFirstPlanTrialPending(true);
       setAdjustingOneTap(null);
       const nextWeekMade = oneTapCase === "upcoming_week" || setupData?.weekTarget === "next_week";
       toast({ title: nextWeekMade ? "Next week is ready. It starts Monday." : "Your week is ready", description: nextWeekMade ? undefined : setupData?.weekTarget === "replace_rest" ? "The days still ahead are replanned. Logged dinners are kept." : setupData?.partialWeek ? "Your plan for the rest of the week is ready." : "Your weekly meal plan is ready." });
@@ -480,13 +507,21 @@ const Planner = () => {
     }
   }, [generationMessage]);
 
+  const requireTrialForSwap = (): boolean => {
+    if (!billing.loading && !billing.error && !billing.access.allowed) {
+      setTrialPickerOpen(true);
+      return true;
+    }
+    return false;
+  };
+
   const swapMeal = async (day: PlanDay) => {
-    if (!household) return;
+    if (!household || requireTrialForSwap()) return;
     setSwappingDay(day.id);
     setSwapDayContext(day);
     try {
       const { data, error } = await supabase.functions.invoke("swap-meal", {
-        body: { plan_day_id: day.id, household_id: household.id },
+        body: { plan_day_id: day.id, household_id: household.id, environment: billingEnvironment },
       });
       if (error) throw error;
       if (data?.suggestions?.length) {
@@ -496,6 +531,10 @@ const Planner = () => {
         toast({ variant: "destructive", title: "No suggestions returned" });
       }
     } catch (err: any) {
+      if (await isBillingRequiredError(err)) {
+        setTrialPickerOpen(true);
+        return;
+      }
       toast({ variant: "destructive", title: "Swap failed", description: err.message });
     } finally {
       setSwappingDay(null);
@@ -503,13 +542,14 @@ const Planner = () => {
   };
 
   const confirmSwapMeal = async (meal: MealSuggestion) => {
-    if (!household || !swapDayContext) return;
+    if (!household || !swapDayContext || requireTrialForSwap()) return;
     setConfirmingSwap(true);
     try {
       const { data, error } = await supabase.functions.invoke("swap-meal", {
         body: {
           plan_day_id: swapDayContext.id,
           household_id: household.id,
+          environment: billingEnvironment,
           action: "confirm",
           selected_meal: meal,
         },
@@ -531,6 +571,10 @@ const Planner = () => {
         setCustomPreviewMeal(null);
       }
     } catch (err: any) {
+      if (await isBillingRequiredError(err)) {
+        setTrialPickerOpen(true);
+        return;
+      }
       toast({ variant: "destructive", title: "Swap failed", description: err.message });
     } finally {
       setConfirmingSwap(false);
@@ -538,13 +582,14 @@ const Planner = () => {
   };
 
   const previewCustomMeal = async (name: string, desc: string) => {
-    if (!household || !swapDayContext) return;
+    if (!household || !swapDayContext || requireTrialForSwap()) return;
     setPreviewingCustom(true);
     try {
       const { data, error } = await supabase.functions.invoke("swap-meal", {
         body: {
           plan_day_id: swapDayContext.id,
           household_id: household.id,
+          environment: billingEnvironment,
           action: "preview",
           selected_meal: { meal_name: name, meal_description: desc },
         },
@@ -556,6 +601,10 @@ const Planner = () => {
         throw new Error("No preview returned");
       }
     } catch (err: any) {
+      if (await isBillingRequiredError(err)) {
+        setTrialPickerOpen(true);
+        return;
+      }
       toast({ variant: "destructive", title: "Preview failed", description: err.message });
     } finally {
       setPreviewingCustom(false);
@@ -684,6 +733,21 @@ const Planner = () => {
           }
         />
 
+        {billing.subscription?.status === "trialing" && billing.trialDaysLeft > 0 && (
+          <p className="mb-4 text-sm text-muted-foreground">
+            {billing.trialDaysLeft} days left in your free trial
+          </p>
+        )}
+
+        {billing.access.showPastDueBanner && (
+          <Card className="mb-4 border-destructive/30 bg-destructive/5">
+            <CardContent className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-foreground">Your latest payment failed. Fix it within seven days to keep planning.</p>
+              <ManageBillingButton label="Fix payment" size="sm" variant="outline" className="shrink-0" />
+            </CardContent>
+          </Card>
+        )}
+
         {weekRecap && (
           <WeekRecapCard recap={weekRecap.recap} nextWeekReady={weekRecap.nextWeekReady}
             generating={generating} onDismiss={dismissRecap}
@@ -724,6 +788,9 @@ const Planner = () => {
               );
               setDayFeedback((prev) => { const n = { ...prev }; delete n[dayId]; return n; });
             }}
+            billingBlocked={!billing.loading && !billing.error && !billing.access.allowed}
+            environment={billingEnvironment}
+            onRequireBilling={() => setTrialPickerOpen(true)}
           />
         )}
 
@@ -1053,15 +1120,19 @@ const Planner = () => {
         onClearCustomPreview={() => setCustomPreviewMeal(null)}
         previewingCustom={previewingCustom}
         onRegenerate={async () => {
-          if (!household || !swapDayContext) return;
+          if (!household || !swapDayContext || requireTrialForSwap()) return;
           setRegeneratingSwap(true);
           try {
             const { data, error } = await supabase.functions.invoke("swap-meal", {
-              body: { plan_day_id: swapDayContext.id, household_id: household.id },
+              body: { plan_day_id: swapDayContext.id, household_id: household.id, environment: billingEnvironment },
             });
             if (error) throw error;
             if (data?.suggestions?.length) setSwapSuggestions(data.suggestions);
           } catch (err: any) {
+            if (await isBillingRequiredError(err)) {
+              setTrialPickerOpen(true);
+              return;
+            }
             toast({ variant: "destructive", title: "Failed to load suggestions", description: err.message });
           } finally {
             setRegeneratingSwap(false);
@@ -1087,6 +1158,8 @@ const Planner = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <TrialPickerDialog open={trialPickerOpen} onOpenChange={setTrialPickerOpen} />
 
       {household && (
         <RetroCheckInDialog

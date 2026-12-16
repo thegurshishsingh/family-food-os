@@ -97,8 +97,9 @@ const TermsOfService = () => {
               </h2>
               <ul className="list-disc pl-6 space-y-2">
                 <li>
-                  <strong>14-day free trial:</strong> Every new account starts with a 14-day free
-                  trial so you can try Family Food OS with your household.
+                  <strong>14-day free trial:</strong> Every new family gets a 14-day free trial.
+                  You add your card after seeing your first generated weekly plan, not at signup,
+                  and nothing is charged for 14 days.
                 </li>
                 <li>
                   <strong>Automatic renewal and pricing:</strong> After the 14-day trial, your

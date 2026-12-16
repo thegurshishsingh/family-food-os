@@ -16,6 +16,7 @@ import { trackEvent } from "@/lib/analytics";
 import { buildFastFirstPlanSetup, buildWeekendFollowUpPlanSetup } from "@/lib/fastFirstPlan";
 import { getLocalDateString } from "@/lib/weekDates";
 import { createHouseholdIfMissing, findHousehold } from "@/lib/householdLoad";
+import { getStripeEnvironment } from "@/lib/stripe";
 
 const CUISINES = ["Italian", "Mexican", "Chinese", "Japanese", "Indian", "Thai", "Mediterranean", "American", "Korean", "French", "Middle Eastern", "Vietnamese"];
 const DIETARY = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Keto", "Paleo", "Halal", "Kosher", "Low-sodium", "Nut-free"];
@@ -187,6 +188,7 @@ const Onboarding = () => {
       const { apiSetup } = buildFastFirstPlanSetup(planDefaults);
       const localDate = getLocalDateString();
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const billingEnvironment = getStripeEnvironment();
 
       const stageTimer = window.setTimeout(() => {
         setProgressStage("Building recipes and your grocery list");
@@ -198,6 +200,7 @@ const Onboarding = () => {
             household_id: household.id,
             local_date: localDate,
             timezone,
+            environment: billingEnvironment,
             setup: apiSetup,
           },
         });
@@ -214,14 +217,21 @@ const Onboarding = () => {
 
         const nextWeekSetup = buildWeekendFollowUpPlanSetup(planDefaults);
         if (nextWeekSetup) {
-          void supabase.functions.invoke("generate-meal-plan", {
-            body: {
-              household_id: household.id,
-              local_date: localDate,
-              timezone,
-              setup: nextWeekSetup.apiSetup,
-            },
-          }).then(({ data, error }) => {
+          void (async () => {
+            const { data: allowed, error: accessError } = await supabase.rpc("has_billing_access", {
+              user_uuid: household.owner_id,
+              check_env: billingEnvironment,
+            });
+            if (accessError || !allowed) return;
+            const { data, error } = await supabase.functions.invoke("generate-meal-plan", {
+              body: {
+                household_id: household.id,
+                local_date: localDate,
+                timezone,
+                environment: billingEnvironment,
+                setup: nextWeekSetup.apiSetup,
+              },
+            });
             if (error || !data?.success) {
               console.error("[onboarding] automatic next-week plan failed:", error || data);
               return;
@@ -232,7 +242,7 @@ const Onboarding = () => {
               created_at: new Date().toISOString(),
               source: "auto_next_week_after_weekend_onboarding",
             });
-          }).catch((error) => {
+          })().catch((error) => {
             console.error("[onboarding] automatic next-week plan failed:", error);
           });
         }

@@ -1,9 +1,10 @@
 # Test subscriptions and billing
 - [x] Enable Lovable Payments with Stripe and create the four requested test prices.
-- [ ] Add subscription storage, access rules, webhook handling, and billing emails.
-- [ ] Add the post-first-plan trial picker, checkout, planner access prompts, and Settings billing section.
-- [ ] Update trial copy, add access and founding-date tests, run all tests, and check the build.
-- [ ] Deploy and verify test-only payment functions without creating accounts or publishing.
+- [x] Add subscription storage, access rules, webhook handling, and billing emails.
+- [x] Add the post-first-plan trial picker, checkout, planner access prompts, and Settings billing section.
+- [x] Update trial copy, add access and founding-date tests, run all 265 tests, and check the build.
+- [x] Deploy and verify test-only payment functions without creating accounts or publishing.
+- Signed-in screens, a completed test checkout, portal actions, webhook-driven emails, and live payment status remain unverified because this run must not sign in or create accounts; Stripe stays in test mode.
 
 # Study source tracking
 - [x] Add channel redirects and 30-day first-touch capture.

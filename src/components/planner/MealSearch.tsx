@@ -10,12 +10,16 @@ import { Search, Clock, Flame, ChefHat, Check, RotateCcw } from "lucide-react";
 import { DAYS, type PlanDay } from "./types";
 import type { MealSuggestion } from "./SwapMealDialog";
 import { formatCalories, formatGrams } from "@/lib/nutritionFormat";
+import { isBillingRequiredError } from "@/lib/billingErrors";
 
 interface MealSearchProps {
   days: PlanDay[];
   householdId: string;
   todayDow: number;
   onAdded: (dayId: string, meal: MealSuggestion) => void;
+  billingBlocked: boolean;
+  environment: "sandbox" | "live";
+  onRequireBilling: () => void;
 }
 
 const SEARCH_STAGES = [
@@ -25,7 +29,7 @@ const SEARCH_STAGES = [
 ];
 const SEARCH_TIMEOUT_MS = 30_000;
 
-const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) => {
+const MealSearch = ({ days, householdId, todayDow, onAdded, billingBlocked, environment, onRequireBilling }: MealSearchProps) => {
   const { toast } = useToast();
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -60,6 +64,10 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
   const handleSearch = async () => {
     const name = query.trim().slice(0, 200);
     if (!name) return;
+    if (billingBlocked) {
+      onRequireBilling();
+      return;
+    }
     if (days.length === 0) {
       toast({ variant: "destructive", title: "Generate a plan first", description: "You need a weekly plan before adding meals." });
       return;
@@ -73,6 +81,7 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
         body: {
           plan_day_id: days[0].id,
           household_id: householdId,
+          environment,
           action: "preview",
           selected_meal: { meal_name: name, meal_description: "" },
         },
@@ -96,6 +105,10 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
       }
     } catch (err: any) {
       if (seq !== requestSeqRef.current) return;
+      if (await isBillingRequiredError(err)) {
+        onRequireBilling();
+        return;
+      }
       const msg = err?.message || "Something went wrong while building that recipe.";
       setSearchError(msg);
       toast({ variant: "destructive", title: "Couldn't find that recipe", description: msg });
@@ -107,12 +120,17 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
 
   const handleAdd = async () => {
     if (!previewMeal || !selectedDayId) return;
+    if (billingBlocked) {
+      onRequireBilling();
+      return;
+    }
     setConfirming(true);
     try {
       const { data, error } = await supabase.functions.invoke("swap-meal", {
         body: {
           plan_day_id: selectedDayId,
           household_id: householdId,
+          environment,
           action: "confirm",
           selected_meal: previewMeal,
         },
@@ -127,6 +145,10 @@ const MealSearch = ({ days, householdId, todayDow, onAdded }: MealSearchProps) =
         setQuery("");
       }
     } catch (err: any) {
+      if (await isBillingRequiredError(err)) {
+        onRequireBilling();
+        return;
+      }
       toast({ variant: "destructive", title: "Couldn't add meal", description: err.message });
     } finally {
       setConfirming(false);

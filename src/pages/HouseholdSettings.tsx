@@ -15,6 +15,7 @@ import { SettingsSkeleton } from "@/components/PageSkeletons";
 import { updateWithSync } from "@/lib/offlineSync";
 import { parseBudgetInput } from "@/lib/budget";
 import { CHILD_AGE_BANDS, syncChildAgeBandSlots } from "@/lib/childAgeBands";
+import { BillingSection } from "@/components/billing/BillingSection";
 
 const CUISINES = ["Italian", "Mexican", "Chinese", "Japanese", "Indian", "Thai", "Mediterranean", "American", "Korean", "French", "Middle Eastern", "Vietnamese"];
 const DIETARY = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Keto", "Paleo", "Halal", "Kosher", "Low-sodium", "Nut-free"];
@@ -185,6 +186,7 @@ const HouseholdSettings = () => {
 
         <div className="space-y-6">
           <NotificationsCard />
+          <BillingSection />
 
           {/* Family basics */}
           <Card>
