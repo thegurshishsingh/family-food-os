@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 import { HelpCircle } from "lucide-react";
 import { IconTile } from "./primitives";
@@ -9,7 +10,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 
-const FAQS = [
+const FAQS: { question: string; answer: string; privacyLink?: boolean }[] = [
   {
     question: "How does the weekly plan get created?",
     answer:
@@ -21,9 +22,19 @@ const FAQS = [
       "Tap any day and swap it out. You can browse alternatives that fit the same slot, or let the system suggest something based on what your family has loved before. Your grocery list updates automatically the moment you make a change.",
   },
   {
+    question: "What if our plans change midweek?",
+    answer:
+      "Swap any dinner for something quicker and your grocery list updates to match. If you end up ordering in or skipping a night you planned to cook, say so in that night's check-in and the dinner you didn't make moves to another night, so the food you bought doesn't go to waste.",
+  },
+  {
     question: "How does the grocery list work?",
     answer:
       "Your list is auto-generated from your weekly plan and grouped by category — produce, protein, dairy, pantry, frozen, snacks, and household. Shared ingredients are combined, you can check items off as you shop, and if you swap a meal, the list updates automatically.",
+  },
+  {
+    question: "Do I need to download an app?",
+    answer:
+      "No. Family Food OS works in your phone's browser, and you can add it to your home screen so it opens like an app.",
   },
   {
     question: "Can I plan for different schedules each week?",
@@ -36,9 +47,20 @@ const FAQS = [
       "A quick evening check-in takes a few seconds. Tap what actually happened — like Cooked it, Loved it, Too much work, or Ordered instead — and the system remembers. Over time it uses your feedback to suggest better meals and surfaces weekly insights from your recent check-ins.",
   },
   {
+    question: "What happens at the end of the week?",
+    answer:
+      "You get a short recap of what really happened: what you cooked, what became leftovers and what you ordered. Next week's plan starts from what worked.",
+  },
+  {
     question: "Is there a free version?",
     answer:
       "Every new family gets 14 days free to try the full app. You add your card after seeing your first weekly plan, and nothing is charged for 14 days. After that, it's $7.99 a month or $59 a year. Families who start checkout by January 31, 2027 lock in a founding-family rate of $4.99 a month or $39 a year. Cancel any time before your trial ends and you won't be charged — and we'll remind you before your first charge.",
+  },
+  {
+    question: "How is my family's information used?",
+    answer:
+      "Only to plan your family's dinners and build your grocery list. Your family's data is never sold.",
+    privacyLink: true,
   },
 ];
 
@@ -90,6 +112,12 @@ const FAQSection = () => {
                 </AccordionTrigger>
                 <AccordionContent className="text-sm md:text-[15px] text-muted-foreground/85 leading-relaxed pb-5">
                   {faq.answer}
+                  {faq.privacyLink && (
+                    <>
+                      {" "}See our{" "}
+                      <Link to="/privacy" className="text-primary underline underline-offset-2">privacy policy</Link>.
+                    </>
+                  )}
                 </AccordionContent>
               </AccordionItem>
             ))}
