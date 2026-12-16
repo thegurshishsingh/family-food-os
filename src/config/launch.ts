@@ -29,8 +29,26 @@ export function launchCopy(open: boolean) {
       };
 }
 
+/** Lovable preview addresses (never the real site), where a new family's path can be tested before launch. */
+export function isPreviewHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/\.$/, "");
+  if (host === "familyfoodos.com" || host === "www.familyfoodos.com") return false;
+  return host.endsWith(".lovable.app") || host === "lovableproject.com" || host.endsWith(".lovableproject.com");
+}
+
+/**
+ * Whether sign-up is open on this address: the launch flag, or any Lovable preview address.
+ * familyfoodos.com and www.familyfoodos.com follow the flag only.
+ */
+export function isSignupOpen(flag: boolean, hostname: string): boolean {
+  return flag || isPreviewHost(hostname);
+}
+
 /** The sign-up state the site actually runs in. Use this, not the raw flag, in pages. */
-export const SIGNUP_OPEN = PUBLIC_SIGNUP_OPEN;
+export const SIGNUP_OPEN = isSignupOpen(
+  PUBLIC_SIGNUP_OPEN,
+  typeof window === "undefined" ? "" : window.location.hostname,
+);
 
 const copy = launchCopy(SIGNUP_OPEN);
 export const PRIMARY_CTA_LABEL = copy.label;

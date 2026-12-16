@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   PRIMARY_CTA_HREF,
@@ -6,6 +7,8 @@ import {
   PUBLIC_LAUNCH_ISO_DATE,
   PUBLIC_SIGNUP_OPEN,
   STUDY_CAPACITY,
+  SIGNUP_OPEN,
+  isSignupOpen,
   launchCopy,
 } from "@/config/launch";
 
@@ -49,5 +52,34 @@ describe("founding study launch configuration", () => {
 
   it("never promises 'No credit card needed' in either state", () => {
     for (const state of [true, false]) expect(JSON.stringify(launchCopy(state))).not.toMatch(/no credit card/i);
+  });
+
+  it("production addresses stay closed while the flag is false", () => {
+    for (const host of ["familyfoodos.com", "www.familyfoodos.com", "WWW.FamilyFoodOS.com", "localhost", "", "evil-lovable.app.example.com", "notlovableproject.com"]) {
+      expect(isSignupOpen(false, host)).toBe(false);
+    }
+    expect(SIGNUP_OPEN).toBe(false);
+  });
+
+  it("Lovable preview addresses are open even with the flag false", () => {
+    for (const host of [
+      "id-preview--ce671ed5-ffa8-4a88-b6c9-3b1b9dd2a511.lovable.app",
+      "family-food-os.lovable.app",
+      "ce671ed5-ffa8-4a88-b6c9-3b1b9dd2a511.lovableproject.com",
+      "lovableproject.com",
+    ]) {
+      expect(isSignupOpen(false, host)).toBe(true);
+    }
+  });
+
+  it("the flag opens every address, production included", () => {
+    expect(isSignupOpen(true, "www.familyfoodos.com")).toBe(true);
+    expect(isSignupOpen(true, "familyfoodos.com")).toBe(true);
+  });
+
+  it("sign-up never marks an account as a study family from the browser", () => {
+    const signup = readFileSync("src/pages/Signup.tsx", "utf8");
+    expect(signup).not.toContain("is_study_family");
+    expect(signup).toContain("if (SIGNUP_OPEN) return false;");
   });
 });
