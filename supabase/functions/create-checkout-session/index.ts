@@ -8,6 +8,7 @@ import {
   isFoundingPriceId,
   isFoundingPricingAvailable,
   billingEnvironmentErrorResponse,
+  checkoutOffer,
   serverBillingEnvironment,
 } from "../_shared/billing-rules.ts";
 
@@ -98,6 +99,27 @@ Deno.serve(async (req) => {
       });
     }
 
+    const serviceClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+    const { data: history, error: historyError } = await serviceClient
+      .from("subscriptions")
+      .select("status")
+      .eq("user_id", user.id)
+      .eq("environment", environment);
+    if (historyError) throw historyError;
+    const offer = checkoutOffer((history ?? []).map((row) => row.status));
+    if (offer.blocked) {
+      return new Response(JSON.stringify({
+        error: "already_subscribed",
+        message: "You already have a subscription. Use Manage billing to change your plan or update your card.",
+      }), {
+        status: 409,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const stripe = createStripeClient(environment);
     const prices = await stripe.prices.list({ lookup_keys: [priceId] });
     const stripePrice = prices.data[0];
@@ -117,7 +139,7 @@ Deno.serve(async (req) => {
       payment_method_collection: "always",
       metadata: { userId: user.id, managed_payments: "true" },
       subscription_data: {
-        trial_period_days: 14,
+        ...(offer.trialDays > 0 && { trial_period_days: offer.trialDays }),
         metadata: { userId: user.id },
       },
       managed_payments: { enabled: true },

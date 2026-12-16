@@ -52,7 +52,8 @@ export function resolveBillingEnvironment(setting: string | undefined | null, re
 }
 
 export function serverBillingEnvironment(requested?: unknown): BillingEnvironment {
-  return resolveBillingEnvironment(Deno.env.get(BILLING_ENVIRONMENT_SETTING), requested);
+  const runtime = globalThis as { Deno?: { env: { get(key: string): string | undefined } } };
+  return resolveBillingEnvironment(runtime.Deno?.env.get(BILLING_ENVIRONMENT_SETTING), requested);
 }
 
 export function billingEnvironmentErrorResponse(
@@ -64,6 +65,20 @@ export function billingEnvironmentErrorResponse(
     status: error.status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+export const TRIAL_DAYS = 14;
+
+// What checkout may offer, from every subscription status the user has ever
+// had in this environment. A current subscription blocks a second one; any
+// earlier subscription (canceled included) means no second free trial.
+export function checkoutOffer(statuses: Array<string | null | undefined>): {
+  blocked: boolean;
+  trialDays: number;
+} {
+  const known = statuses.filter((status): status is string => !!status);
+  const blocked = known.some((status) => ["trialing", "active", "past_due"].includes(status));
+  return { blocked, trialDays: known.length === 0 ? TRIAL_DAYS : 0 };
 }
 
 export function isFoundingPriceId(priceId: string): boolean {

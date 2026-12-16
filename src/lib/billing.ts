@@ -97,3 +97,13 @@ export function trialDaysLeft(trialEnd: string | null | undefined, now = new Dat
   if (!Number.isFinite(end)) return 0;
   return Math.max(0, Math.ceil((end - now.getTime()) / (24 * 60 * 60 * 1000)));
 }
+
+export { checkoutOffer } from "../../supabase/functions/_shared/billing-rules";
+
+// The promise the picker makes. A family that has subscribed before gets no
+// second free trial, so the copy must not say "14 days free" to them.
+export function checkoutTermsLine(priceLabel: string, trialDays: number): string {
+  return trialDays > 0
+    ? `${trialDays} days free, then ${priceLabel}. Cancel any time before then and you won't be charged.`
+    : `${priceLabel}, charged today. Your free trial has already been used. Cancel any time.`;
+}

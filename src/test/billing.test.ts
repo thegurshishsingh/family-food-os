@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   availableBillingPrices,
+  checkoutOffer,
+  checkoutTermsLine,
   getBillingAccess,
   isFoundingPricingAvailable,
 } from "@/lib/billing";
@@ -71,5 +73,32 @@ describe("founding-family price cutoff", () => {
       "family_food_os_monthly",
       "family_food_os_yearly",
     ]);
+  });
+});
+
+describe("repeat trials and double subscriptions", () => {
+  it("gives a first-time family the 14-day trial", () => {
+    expect(checkoutOffer([])).toEqual({ blocked: false, trialDays: 14 });
+  });
+
+  it.each(["trialing", "active", "past_due"])("refuses a second checkout while %s", (status) => {
+    expect(checkoutOffer([status]).blocked).toBe(true);
+  });
+
+  it("charges a returning family at the start, with no second trial", () => {
+    expect(checkoutOffer(["canceled"])).toEqual({ blocked: false, trialDays: 0 });
+    expect(checkoutOffer(["incomplete_expired", "canceled"])).toEqual({ blocked: false, trialDays: 0 });
+  });
+
+  it("still refuses when an old canceled row sits beside a current one", () => {
+    expect(checkoutOffer(["canceled", "active"])).toEqual({ blocked: true, trialDays: 0 });
+  });
+
+  it("promises 14 free days only to a first-time family", () => {
+    expect(checkoutTermsLine("$7.99/month", 14)).toBe(
+      "14 days free, then $7.99/month. Cancel any time before then and you won't be charged.",
+    );
+    expect(checkoutTermsLine("$7.99/month", 0)).not.toMatch(/14 days free/);
+    expect(checkoutTermsLine("$7.99/month", 0)).toMatch(/charged today/);
   });
 });

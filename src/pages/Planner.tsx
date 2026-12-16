@@ -1159,7 +1159,7 @@ const Planner = () => {
         </AlertDialogContent>
       </AlertDialog>
 
-      <TrialPickerDialog open={trialPickerOpen} onOpenChange={setTrialPickerOpen} />
+      <TrialPickerDialog open={trialPickerOpen} onOpenChange={setTrialPickerOpen} subscriptionStatus={billing.subscription?.status} />
 
       {household && (
         <RetroCheckInDialog

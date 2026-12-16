@@ -4,14 +4,19 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StripeEmbeddedCheckout } from "@/components/StripeEmbeddedCheckout";
-import { availableBillingPrices, formatBillingPrice } from "@/lib/billing";
+import { availableBillingPrices, checkoutOffer, checkoutTermsLine, formatBillingPrice } from "@/lib/billing";
+import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
 
 interface TrialPickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Status of the family's latest subscription, if they ever had one. */
+  subscriptionStatus?: string | null;
 }
 
-export function TrialPickerDialog({ open, onOpenChange }: TrialPickerDialogProps) {
+export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: TrialPickerDialogProps) {
+  const offer = checkoutOffer([subscriptionStatus]);
+  const hasTrial = offer.trialDays > 0;
   const prices = useMemo(() => availableBillingPrices(), [open]);
   const [selectedPriceId, setSelectedPriceId] = useState(prices[0]?.id ?? "");
   const [checkoutPriceId, setCheckoutPriceId] = useState<string | null>(null);
@@ -32,7 +37,7 @@ export function TrialPickerDialog({ open, onOpenChange }: TrialPickerDialogProps
       <DialogContent className="flex max-h-[92vh] w-[calc(100%-2rem)] max-w-lg flex-col gap-0 overflow-y-auto rounded-lg p-0">
         <div className="border-b border-border/60 px-5 py-5">
           <DialogHeader>
-            <DialogTitle className="font-serif text-2xl">Start your 14-day free trial</DialogTitle>
+            <DialogTitle className="font-serif text-2xl">{hasTrial ? "Start your 14-day free trial" : "Restart your subscription"}</DialogTitle>
             <DialogDescription className="leading-relaxed">
               Keep your first plan, then make new weeks and swap meals with Family Food OS.
             </DialogDescription>
@@ -40,7 +45,16 @@ export function TrialPickerDialog({ open, onOpenChange }: TrialPickerDialogProps
         </div>
 
         <div className="space-y-4 px-5 py-5">
-          {!checkoutPrice && selectedPrice && (
+          {offer.blocked && (
+            <>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                You already have a subscription. Use Manage billing to change your plan or update your card.
+              </p>
+              <ManageBillingButton className="w-full" />
+            </>
+          )}
+
+          {!offer.blocked && !checkoutPrice && selectedPrice && (
             <>
               <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Billing frequency">
                 {prices.map((price) => {
@@ -63,22 +77,26 @@ export function TrialPickerDialog({ open, onOpenChange }: TrialPickerDialogProps
               </div>
               {selectedPrice.founding && <Badge variant="secondary">Founding family pricing</Badge>}
               <p className="text-sm leading-relaxed text-muted-foreground">
-                14 days free, then {formatBillingPrice(selectedPrice)}. Cancel any time before then and you won&apos;t be charged.
+                {checkoutTermsLine(formatBillingPrice(selectedPrice), offer.trialDays)}
               </p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Your card is collected now, but nothing is charged for 14 days.
-              </p>
+              {hasTrial && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Your card is collected now, but nothing is charged for 14 days.
+                </p>
+              )}
               <Button className="w-full" onClick={() => setCheckoutPriceId(selectedPrice.id)}>
-                Start free trial
+                {hasTrial ? "Start free trial" : "Subscribe"}
               </Button>
             </>
           )}
 
-          {checkoutPrice && (
+          {!offer.blocked && checkoutPrice && (
             <>
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm text-muted-foreground">
-                  14 days free, then {formatBillingPrice(checkoutPrice)}.
+                  {hasTrial
+                    ? `14 days free, then ${formatBillingPrice(checkoutPrice)}.`
+                    : `${formatBillingPrice(checkoutPrice)}, charged today.`}
                 </p>
                 <Button variant="ghost" size="sm" onClick={() => setCheckoutPriceId(null)}>Back</Button>
               </div>
