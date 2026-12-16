@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { WeeklyPlan, PlanDay } from "./types";
 import { countPlanNights } from "@/lib/nightCounts";
 import { sumPerServingMacros } from "@/lib/nutrition";
+import { reconcileReuseClaim } from "../../../supabase/functions/_shared/mealBase";
 
 interface RealityScoreProps {
   plan: WeeklyPlan;
@@ -324,7 +325,9 @@ const RealityScore = ({ plan, days = [], cookingTimeTolerance, healthGoal, numCh
               </AnimatePresence>
 
               {plan.reality_message && (
-                <p className="text-xs text-muted-foreground mt-2 leading-relaxed">{plan.reality_message}</p>
+                <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
+                  {days?.length ? reconcileReuseClaim(plan.reality_message, days.filter(d => d.meal_mode === "cook")) : plan.reality_message}
+                </p>
               )}
 
               {/* Why this score — 3 derived bullets */}

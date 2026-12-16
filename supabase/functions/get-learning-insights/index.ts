@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { computeLearningInsights, renderInsightsForUser } from "../_shared/learningModel.ts";
+import { computeLearningInsights, countCuisineNights, renderInsightsForUser } from "../_shared/learningModel.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -95,7 +95,20 @@ serve(async (req) => {
       planDays: allPlanDays as any,
     });
 
-    const userInsights = renderInsightsForUser(insights);
+    // The card sits beside one plan, so its promises are checked against that plan's nights.
+    const planId = typeof body.plan_id === "string" ? body.plan_id : null;
+    let shownPlanQuery = supabaseClient.from("weekly_plans").select("id").eq("household_id", household_id);
+    shownPlanQuery = planId
+      ? shownPlanQuery.eq("id", planId)
+      : shownPlanQuery.order("week_start", { ascending: false }).limit(1);
+    const { data: shownPlan } = await shownPlanQuery.maybeSingle();
+    let shownDays: any[] = [];
+    if (shownPlan?.id) {
+      const { data } = await supabaseClient.from("plan_days").select("cuisine_type").eq("plan_id", shownPlan.id);
+      shownDays = data || [];
+    }
+
+    const userInsights = renderInsightsForUser(insights, countCuisineNights(shownDays));
 
     return new Response(JSON.stringify({
       success: true,

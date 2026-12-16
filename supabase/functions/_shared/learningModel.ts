@@ -458,7 +458,24 @@ export type UserInsight = {
   text: string;
 };
 
-export function renderInsightsForUser(ins: LearningInsights): UserInsight[] {
+/** Sentiment at or below this is what "hasn't landed well" means, for the card and the generator alike. */
+export const CUISINE_NOT_LANDED_SCORE = -3;
+
+/** How many nights of a plan use each cuisine (lower-cased). */
+export function countCuisineNights(days: Array<{ cuisine_type?: string | null }>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const d of days) {
+    const key = (d.cuisine_type || "").trim().toLowerCase();
+    if (key) counts[key] = (counts[key] || 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * @param planCuisineNights nights per cuisine in the plan the card is shown beside.
+ *   The "we'll use it sparingly" line is only shown when that plan has the cuisine on at most one night.
+ */
+export function renderInsightsForUser(ins: LearningInsights, planCuisineNights: Record<string, number> = {}): UserInsight[] {
   const out: UserInsight[] = [];
 
   // Cuisine love
@@ -468,7 +485,11 @@ export function renderInsightsForUser(ins: LearningInsights): UserInsight[] {
   }
 
   // Cuisine avoidance
-  if (ins.cuisinesAvoided.length >= 1 && ins.cuisinesAvoided[0].score <= -3) {
+  if (
+    ins.cuisinesAvoided.length >= 1 &&
+    ins.cuisinesAvoided[0].score <= CUISINE_NOT_LANDED_SCORE &&
+    (planCuisineNights[ins.cuisinesAvoided[0].cuisine.trim().toLowerCase()] || 0) < 2
+  ) {
     out.push({ icon: "warn", text: `${ins.cuisinesAvoided[0].cuisine} hasn't landed well — we'll use it sparingly.` });
   }
 

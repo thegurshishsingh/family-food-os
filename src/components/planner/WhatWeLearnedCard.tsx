@@ -11,6 +11,8 @@ type UserInsight = {
 
 interface WhatWeLearnedCardProps {
   householdId: string;
+  /** The plan the card is shown beside; its nights decide which promises are true. */
+  planId?: string | null;
 }
 
 const ICON_MAP: Record<UserInsight["icon"], { Icon: typeof Heart; className: string }> = {
@@ -20,7 +22,7 @@ const ICON_MAP: Record<UserInsight["icon"], { Icon: typeof Heart; className: str
   info:  { Icon: Sparkles,     className: "text-muted-foreground" },
 };
 
-const WhatWeLearnedCard = ({ householdId }: WhatWeLearnedCardProps) => {
+const WhatWeLearnedCard = ({ householdId, planId }: WhatWeLearnedCardProps) => {
   const [insights, setInsights] = useState<UserInsight[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [meta, setMeta] = useState<{ totalFeedback: number; totalCheckins: number } | null>(null);
@@ -30,7 +32,7 @@ const WhatWeLearnedCard = ({ householdId }: WhatWeLearnedCardProps) => {
     (async () => {
       try {
         const { data, error } = await supabase.functions.invoke("get-learning-insights", {
-          body: { household_id: householdId },
+          body: { household_id: householdId, plan_id: planId ?? undefined },
         });
         if (cancelled) return;
         if (error) throw error;
@@ -44,7 +46,7 @@ const WhatWeLearnedCard = ({ householdId }: WhatWeLearnedCardProps) => {
       }
     })();
     return () => { cancelled = true; };
-  }, [householdId]);
+  }, [householdId, planId]);
 
   if (loading) return null;
   if (!insights || insights.length === 0) {

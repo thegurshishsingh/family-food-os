@@ -1,3 +1,4 @@
+import { reconcileReuseClaim } from "../../supabase/functions/_shared/mealBase";
 import { useState, useEffect } from "react";
 import { fetchLoggedDinners, loggedPlanDayIds } from "@/lib/loggedDinners";
 import { supabase } from "@/integrations/supabase/client";
@@ -237,7 +238,7 @@ const PlanHistory = () => {
                             <div className="border-t border-border">
                               {week.reality_message && (
                                 <p className="text-sm text-muted-foreground px-5 py-3 bg-muted/30 border-b border-border italic">
-                                  {week.reality_message}
+                                  {reconcileReuseClaim(week.reality_message, week.days.filter(d => d.meal_mode === "cook"))}
                                 </p>
                               )}
                               <div className="divide-y divide-border">

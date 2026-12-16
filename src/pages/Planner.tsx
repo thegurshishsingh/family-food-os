@@ -989,7 +989,7 @@ const Planner = () => {
           />
         )}
 
-        {household && <WhatWeLearnedCard householdId={household.id} />}
+        {household && <WhatWeLearnedCard householdId={household.id} planId={plan?.id} />}
 
         {household && <WeeklyInsights householdId={household.id} />}
 

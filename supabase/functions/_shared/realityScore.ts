@@ -1,4 +1,5 @@
 import { countPlanNights } from "./nightCounts.ts";
+import { findSharedBase } from "./mealBase.ts";
 
 // Deterministic Reality Score calculator.
 // Runs AFTER the AI generates the plan, producing a transparent, signal-based 0-100 score
@@ -55,42 +56,6 @@ const TOLERANCE_MAX_PREP: Record<string, number> = {
   medium: 40,
   high: 60,
 };
-
-const MAIN_PROTEIN_PATTERNS: Array<{ label: string; regex: RegExp }> = [
-  { label: "ground beef", regex: /\bground\s+beef\b/i },
-  { label: "chicken", regex: /\bchicken\b/i },
-  { label: "ground turkey", regex: /\bground\s+turkey\b/i },
-  { label: "salmon", regex: /\bsalmon\b/i },
-  { label: "shrimp", regex: /\b(shrimp|prawns?)\b/i },
-  { label: "pork", regex: /\b(pork|sausage)\b/i },
-  { label: "tofu", regex: /\btofu\b/i },
-  { label: "white fish", regex: /\b(cod|tilapia|halibut|haddock)\b/i },
-];
-
-function findSharedMainProtein(
-  cookDays: ScoreInputs["days"],
-): { protein: string; count: number } | null {
-  const counts = new Map<string, number>();
-  for (const day of cookDays) {
-    const text = [
-      day.meal_name || "",
-      ...(Array.isArray(day.ingredients) ? day.ingredients.map((i) => i?.name || "") : []),
-    ].join(" ");
-    for (const { label, regex } of MAIN_PROTEIN_PATTERNS) {
-      if (regex.test(text)) {
-        counts.set(label, (counts.get(label) || 0) + 1);
-        break; // count primary protein once per meal
-      }
-    }
-  }
-  let best: { protein: string; count: number } | null = null;
-  for (const [protein, count] of counts.entries()) {
-    if (count >= 2 && (!best || count > best.count)) {
-      best = { protein, count };
-    }
-  }
-  return best;
-}
 
 export function computeRealityScore(inputs: ScoreInputs): ScoreResult {
   const { days, household, preferences, contextFlags = [], signals } = inputs;
@@ -200,7 +165,8 @@ export function computeRealityScore(inputs: ScoreInputs): ScoreResult {
   // Clamp
   score = Math.max(20, Math.min(100, Math.round(score)));
 
-  const sharedProtein = findSharedMainProtein(cookDays);
+  // Only claim a shared base when cook nights truly share a main protein or starch, and name it.
+  const sharedBase = findSharedBase(cookDays);
 
   return {
     score,
@@ -209,7 +175,7 @@ export function computeRealityScore(inputs: ScoreInputs): ScoreResult {
       avgPrep,
       tolerance,
       healthGoal: preferences?.health_goal || null,
-      sharedProtein,
+      sharedBase,
       signals,
     }),
     internal_breakdown: breakdown,
@@ -223,7 +189,7 @@ function buildMessage(
     avgPrep: number;
     tolerance: string;
     healthGoal: string | null;
-    sharedProtein: { protein: string; count: number } | null;
+    sharedBase: { base: string; count: number } | null;
     signals?: ScoreInputs["signals"];
   },
 ): string {
@@ -236,8 +202,8 @@ function buildMessage(
   const nightsSummary = nightParts.join(", ");
 
   const extraParts: string[] = [];
-  if (ctx.sharedProtein) {
-    extraParts.push(`reuses ${ctx.sharedProtein.protein} across ${ctx.sharedProtein.count} cook nights`);
+  if (ctx.sharedBase) {
+    extraParts.push(`reuses ${ctx.sharedBase.base} across ${ctx.sharedBase.count} cook nights`);
   }
   if (ctx.healthGoal && ctx.healthGoal !== "Balanced family eating") {
     extraParts.push(`aligned with your ${ctx.healthGoal.toLowerCase()} goal`);
