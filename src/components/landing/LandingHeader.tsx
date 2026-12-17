@@ -1,128 +1,102 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, LogIn } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import Logo from "@/components/Logo";
 import { resolveHeaderLabels } from "./headerI18n";
 import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PRIMARY_CTA_SHORT_LABEL } from "@/config/launch";
 
 /**
- * Breakpoint-aware landing header.
+ * Floating cream pill header.
  *
- * Spacing contract (must stay in sync with hero top padding):
- * - Nav height: var(--header-height) (64px) on all viewports
- * - Hero sections should use pt-24 (96px) minimum to clear the fixed nav
- *
- * Responsive behavior:
- * - <390px: "Log in" collapses to icon, CTA uses `ctaShort`
- * - ≥390px (xs): full labels visible
- * - ≥768px (md): wider padding + full-size buttons
- *
- * I18n: labels and per-label character caps live in `headerI18n.ts`.
- * Pass an explicit `locale` prop to override the navigator default.
+ * - Phones: 12px from the top and sides. Wide screens: centered, about 720px, 22px from the top.
+ * - Pages should keep at least pt-24 (96px) so content clears the pill.
+ * - `heroCtaId`: when a page has its own main button (the homepage hero), the header button
+ *   stays hidden while that button is on screen and slides in once it scrolls away, so the
+ *   first screen has one primary button. Without it the header button always shows.
+ * - Labels come from launch.ts, so the button follows the launch state.
  */
 interface LandingHeaderProps {
   locale?: string;
+  heroCtaId?: string;
 }
 
-/** Shared label classes — every header text node uses this set so no label
- *  (visible OR breakpoint-hidden) can wrap, overflow, or shift the baseline. */
-const HEADER_LABEL_CLASSES =
-  "inline-block min-w-0 max-w-full truncate whitespace-nowrap overflow-hidden leading-[1] align-middle";
+const NAV_LINKS = [
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "Guides", to: "/guides" },
+  { label: "FAQ", href: "/#faq" },
+];
 
-const LandingHeader = ({ locale }: LandingHeaderProps) => {
-  const localeLabels = resolveHeaderLabels(locale);
-  // The launch state, not the locale, decides the button label.
-  const labels = {
-    ...localeLabels,
-    ctaFull: PRIMARY_CTA_LABEL,
-    ctaShort: PRIMARY_CTA_SHORT_LABEL,
-    maxChars: { ...localeLabels.maxChars, ctaFull: 22, ctaShort: 22 },
-  };
+const LINK_CLASSES =
+  "inline-flex h-11 items-center whitespace-nowrap rounded-full px-1 text-[15px] font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+
+const LandingHeader = ({ locale, heroCtaId }: LandingHeaderProps) => {
+  const labels = resolveHeaderLabels(locale);
+  const [showCta, setShowCta] = useState(!heroCtaId);
+
+  useEffect(() => {
+    if (!heroCtaId) { setShowCta(true); return; }
+    const target = document.getElementById(heroCtaId);
+    if (!target || typeof IntersectionObserver === "undefined") { setShowCta(true); return; }
+    // The top margin treats a button that has slid under the header as off screen.
+    const observer = new IntersectionObserver(([entry]) => setShowCta(!entry.isIntersecting), {
+      rootMargin: "-84px 0px 0px 0px",
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [heroCtaId]);
+
+  // With the button showing, narrow phones keep only the logo tile so nothing truncates.
+  // A long short-label (the study label) needs the room up to 640px.
+  const collapseWordmark = PRIMARY_CTA_SHORT_LABEL.length > 12 ? "max-sm:hidden" : "max-[429px]:hidden";
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 glass-strong border-b border-border/30 overflow-hidden">
+    <nav
+      aria-label="Main"
+      data-cta-visible={showCta}
+      className="fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-50 mx-auto rounded-full border border-border/50 bg-hero-cream shadow-[0_12px_32px_-14px_hsl(var(--foreground)/0.45)] md:inset-x-0 md:top-[calc(22px+env(safe-area-inset-top))] md:w-fit md:min-w-[720px] md:max-w-[calc(100%-24px)]"
+    >
       <div
-        className="container mx-auto flex items-center justify-between gap-2 px-3 md:px-8 max-w-screen-xl flex-nowrap whitespace-nowrap min-w-0 h-header"
-        style={{ paddingTop: "env(safe-area-inset-top)", height: "calc(var(--header-height) + env(safe-area-inset-top))" }}
+        className={`flex h-[58px] items-center gap-2 pl-2.5 transition-[padding] duration-300 motion-reduce:transition-none md:h-[62px] md:pl-3 ${
+          showCta ? "pr-2.5 md:pr-3" : "pr-4 md:pr-6"
+        }`}
       >
-        {/* Brand: shrinks first, wordmark capped by token, never wraps */}
         <Link
           to="/"
-          className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden"
           aria-label="Family Food OS — Home"
+          className="flex shrink-0 items-center gap-2.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <span className="sm:hidden flex-shrink-0"><Logo size="md" showText={false} /></span>
-          <span className="hidden sm:inline-flex min-w-0 max-w-header-brand-xs md:max-w-header-brand-md overflow-hidden [&_*]:truncate [&_*]:whitespace-nowrap">
-            <Logo size="md" />
+          <Logo size="lg" showText={false} />
+          <span className={`whitespace-nowrap font-serif text-[19px] font-semibold leading-none text-foreground md:text-xl ${showCta ? collapseWordmark : ""}`}>
+            Family Food OS
           </span>
         </Link>
 
-        {/* Actions: tokenized widths, never wrap, never shrink */}
-        <div className="flex items-center gap-1 xs:gap-1.5 md:gap-3 flex-shrink-0 flex-nowrap whitespace-nowrap">
-          {/* Guides: resource library link */}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="hidden sm:inline-flex h-header-btn px-2.5 md:px-4 font-sans text-sm font-medium leading-[1] whitespace-nowrap"
-            asChild
-          >
-            <Link to="/guides">Guides</Link>
-          </Button>
+        <div className="ml-auto flex shrink-0 items-center gap-3 pl-3 md:gap-6 md:pl-8">
+          {NAV_LINKS.map((link) =>
+            link.to ? (
+              <Link key={link.label} to={link.to} className={`hidden md:inline-flex ${LINK_CLASSES}`}>{link.label}</Link>
+            ) : (
+              <a key={link.label} href={link.href} className={`hidden md:inline-flex ${LINK_CLASSES}`}>{link.label}</a>
+            ),
+          )}
+          <Link to="/login" className={LINK_CLASSES}>{labels.login}</Link>
+        </div>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            className="hidden xs:inline-flex h-header-btn min-w-header-login max-w-header-login-xs md:max-w-header-login-md px-2.5 md:px-4 font-sans text-sm font-medium leading-[1] [font-feature-settings:'tnum'] antialiased whitespace-nowrap overflow-hidden"
-            asChild
+        {/* Primary button: slides in once the page's own main button is off screen */}
+        <div
+          aria-hidden={!showCta}
+          className={`overflow-hidden transition-all duration-300 ease-out motion-reduce:transition-none ${
+            showCta ? "ml-1 max-w-[260px] translate-x-0 opacity-100 md:ml-3" : "pointer-events-none max-w-0 translate-x-3 opacity-0"
+          }`}
+        >
+          <Link
+            to={PRIMARY_CTA_HREF}
+            tabIndex={showCta ? undefined : -1}
+            title={PRIMARY_CTA_LABEL}
+            className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent md:h-[42px] md:px-5 md:text-sm"
           >
-            <Link
-              to="/login"
-              className="inline-flex h-full w-full items-center justify-center leading-[1] min-w-0 max-w-full"
-              title={labels.login}
-            >
-              <span className={HEADER_LABEL_CLASSES} style={{ maxWidth: `${labels.maxChars.login}ch` }}>
-                {labels.login}
-              </span>
-            </Link>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="xs:hidden h-header-icon w-header-icon flex-shrink-0 leading-[1]"
-            asChild
-            aria-label={labels.login}
-          >
-            <Link to="/login" className="inline-flex items-center justify-center leading-[1]">
-              <LogIn className="w-4 h-4" />
-            </Link>
-          </Button>
-
-          {/* Primary CTA: token widths per breakpoint, both labels truncate */}
-          <Button
-            size="sm"
-            className="h-header-btn w-header-cta-xxs xs:w-header-cta-xs md:w-header-cta-md px-2 md:px-4 bg-gradient-to-r from-primary to-sage-dark hover:from-primary/90 hover:to-sage-dark/90 shadow-md whitespace-nowrap overflow-hidden font-sans text-xs md:text-sm font-medium leading-[1] [font-feature-settings:'tnum'] antialiased flex-shrink-0"
-            asChild
-          >
-            <Link
-              to={PRIMARY_CTA_HREF}
-              className="inline-flex h-full w-full items-center justify-center gap-1 leading-[1] min-w-0"
-              title={labels.ctaFull}
-            >
-              <span
-                className={`hidden xs:inline-block ${HEADER_LABEL_CLASSES}`}
-                style={{ maxWidth: `${labels.maxChars.ctaFull}ch` }}
-              >
-                {labels.ctaFull}
-              </span>
-              <span
-                className={`xs:hidden ${HEADER_LABEL_CLASSES}`}
-                style={{ maxWidth: `${labels.maxChars.ctaShort}ch` }}
-              >
-                {labels.ctaShort}
-              </span>
-              <ArrowRight className="w-4 h-4 flex-shrink-0" />
-            </Link>
-          </Button>
+            <span className="sm:hidden">{PRIMARY_CTA_SHORT_LABEL}</span>
+            <span className="hidden sm:inline">{PRIMARY_CTA_LABEL}</span>
+          </Link>
         </div>
       </div>
     </nav>
@@ -130,5 +104,3 @@ const LandingHeader = ({ locale }: LandingHeaderProps) => {
 };
 
 export default LandingHeader;
-
-

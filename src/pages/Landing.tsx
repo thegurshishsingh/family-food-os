@@ -6,6 +6,7 @@ import Logo from "@/components/Logo";
 import LandingHeader from "@/components/landing/LandingHeader";
 import footerScene from "@/assets/footer-dinner-scene.jpg";
 import HeroSection from "@/components/landing/HeroSection";
+import { HERO_CTA_ID } from "@/components/landing/heroContent";
 import TheStruggle from "@/components/landing/TheStruggle";
 import PlansThatFitRealLife from "@/components/landing/PlansThatFitRealLife";
 import SixQuietThings from "@/components/landing/SixQuietThings";
@@ -44,7 +45,7 @@ const Landing = () => {
     <MealModeProvider>
     <SmoothScroll>
     <div className="min-h-screen bg-background max-w-full overflow-x-hidden">
-      <LandingHeader />
+      <LandingHeader heroCtaId={HERO_CTA_ID} />
 
       <Helmet>
         <link rel="canonical" href={`${SITE_URL}/`} />

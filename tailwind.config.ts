@@ -106,6 +106,16 @@ export default {
           light: "hsl(var(--warm-light))",
         },
         cream: "hsl(var(--cream))",
+        hero: {
+          "moss-light": "hsl(var(--hero-moss-light))",
+          "moss-deep": "hsl(var(--hero-moss-deep))",
+          "amber-deep": "hsl(var(--hero-amber-deep))",
+          cream: "hsl(var(--hero-cream))",
+          "sage-tint": "hsl(var(--hero-sage-tint))",
+          "sky-tint": "hsl(var(--hero-sky-tint))",
+          "sky-ink": "hsl(var(--hero-sky-ink))",
+          brown: "hsl(var(--hero-brown))",
+        },
         charcoal: "hsl(var(--charcoal))",
         coral: {
           DEFAULT: "hsl(var(--coral))",

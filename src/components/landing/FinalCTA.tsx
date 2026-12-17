@@ -3,10 +3,12 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, ChefHat } from "lucide-react";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
-import { FINAL_CTA_TRUST_ROW, PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL } from "@/config/launch";
+import { FINAL_CTA_TRUST_ROW, PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, SIGNUP_OPEN } from "@/config/launch";
+import { foundingOfferLine } from "./heroContent";
 
 const FinalCTA = () => {
   const { fadeUp, viewport, initialState } = useScrollReveal();
+  const foundingLine = foundingOfferLine(SIGNUP_OPEN);
 
   return (
     <section className="py-16 md:py-28 px-4 relative overflow-hidden">
@@ -43,6 +45,7 @@ const FinalCTA = () => {
               {FINAL_CTA_TRUST_ROW}
             </p>
           </div>
+          {foundingLine && <p className="mt-2 text-xs text-foreground/80">{foundingLine}</p>}
 
           <p className="text-xs text-foreground/80 mt-6">
             Questions? Reach us at{" "}

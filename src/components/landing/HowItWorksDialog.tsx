@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useReducedMotion } from "framer-motion";
 import { ArrowRight, Pause, Play } from "lucide-react";
@@ -35,9 +35,19 @@ export const HOW_IT_WORKS_STEPS = [
   },
 ];
 
-const HowItWorksDialog = () => {
+interface HowItWorksDialogProps {
+  /** Control the dialog from outside, so several triggers can open the same walkthrough. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Replace the default "See how it works" button; pass null to render no trigger. */
+  trigger?: ReactNode;
+}
+
+const HowItWorksDialog = ({ open: controlledOpen, onOpenChange: onControlledChange, trigger }: HowItWorksDialogProps = {}) => {
   const reducedMotion = useReducedMotion();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const [wasOpen, setWasOpen] = useState(open);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(true);
   const last = HOW_IT_WORKS_STEPS.length - 1;
@@ -50,21 +60,31 @@ const HowItWorksDialog = () => {
     return () => window.clearTimeout(timer);
   }, [autoAdvance, step, last]);
 
+  // Every opening starts at step 1, whichever trigger opened it.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) { setStep(0); setPlaying(true); }
+  }
+
   const onOpenChange = (next: boolean) => {
-    if (next) { setStep(0); setPlaying(true); }
-    setOpen(next);
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onControlledChange?.(next);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="lg" className="h-12 gap-2.5 rounded-xl px-3 text-base font-medium text-foreground/80 hover:bg-primary/5 hover:text-foreground">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary" aria-hidden="true">
-            <Play className="h-3.5 w-3.5 translate-x-px fill-current" />
-          </span>
-          See how it works
-        </Button>
-      </DialogTrigger>
+      {trigger === undefined ? (
+        <DialogTrigger asChild>
+            <Button variant="ghost" size="lg" className="h-12 gap-2.5 rounded-xl px-3 text-base font-medium text-foreground/80 hover:bg-primary/5 hover:text-foreground">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary" aria-hidden="true">
+                <Play className="h-3.5 w-3.5 translate-x-px fill-current" />
+              </span>
+              See how it works
+            </Button>
+        </DialogTrigger>
+      ) : trigger !== null ? (
+        <DialogTrigger asChild>{trigger}</DialogTrigger>
+      ) : null}
       <DialogContent className="max-w-md">
         <div aria-live="polite" className="space-y-4">
           <div className="space-y-2 rounded-2xl bg-gradient-to-br from-sage/25 via-primary/10 to-background p-4 pt-8">

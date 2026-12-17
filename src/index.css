@@ -58,6 +58,16 @@
     --cream: 40 27% 95%;             /* Soft Cream */
     --charcoal: 0 0% 12%;
 
+    /* Homepage hero (fixed brand shades) */
+    --hero-moss-light: 145 20% 36%;  /* soft light patch */
+    --hero-moss-deep: 149 25% 18%;   /* darkest patch behind the headline */
+    --hero-amber-deep: 34 57% 51%;   /* warm patch */
+    --hero-cream: 43 47% 97%;        /* card + header pill */
+    --hero-sage-tint: 128 22% 93%;   /* Cook chip, calorie + protein tags */
+    --hero-sky-tint: 203 47% 93%;    /* Leftovers chip */
+    --hero-sky-ink: 204 39% 36%;
+    --hero-brown: 31 68% 17%;        /* sticker + Swap pill text */
+
     /* New design tokens */
     --coral: 12 80% 62%;
     --coral-light: 12 60% 94%;
