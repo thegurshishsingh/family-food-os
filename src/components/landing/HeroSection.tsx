@@ -32,7 +32,7 @@ const TAG = "whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium 
 
 const PlanRow = ({ row }: { row: HeroRow }) => (
   <span
-    className={`rounded-xl border bg-card px-2.5 py-2 ${row.desktopOnly ? "hidden md:block" : "block"} ${
+    className={`rounded-xl border bg-card px-2.5 py-2 [@media(min-width:768px)_and_(max-height:819px)]:py-1.5 ${row.desktopOnly ? "hidden md:block" : "block"} ${
       row.swap ? "border-accent ring-2 ring-accent/30" : "border-border/70"
     }`}
   >
@@ -77,7 +77,7 @@ const HeroSection = () => {
   }, [reducedMotion]);
 
   return (
-    <section className="relative overflow-hidden bg-primary">
+    <section data-testid="homepage-hero" className="relative flex min-h-screen flex-col overflow-hidden bg-primary pt-[calc(72px+env(safe-area-inset-top))] supports-[height:100svh]:min-h-[100svh] md:pt-[calc(86px+env(safe-area-inset-top))]">
       {/* Soft light patches; the headline area stays darkest */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <div className="absolute -left-[22%] bottom-[16%] h-[380px] w-[560px] max-w-[130%] rounded-full bg-hero-moss-light/75 blur-3xl" />
@@ -85,7 +85,8 @@ const HeroSection = () => {
         <div className="absolute left-1/2 top-6 h-[300px] w-[820px] max-w-[170%] -translate-x-1/2 rounded-full bg-hero-moss-deep/80 blur-3xl" />
       </div>
 
-      <div className="relative z-10 px-4 pt-[100px] md:pt-[90px]">
+      <div aria-hidden="true" className="min-h-8 flex-1" />
+      <div className="relative z-10 shrink-0 px-4">
         <h1 className="text-center font-serif text-[31px] font-semibold leading-[1.12] tracking-tight text-primary-foreground xs:text-[34px] md:text-[42px] lg:text-[54px] xl:text-[60px]">
           <span className="sr-only">{HERO_SENTENCE}</span>
           <span aria-hidden="true">
@@ -115,7 +116,7 @@ const HeroSection = () => {
         </h1>
 
         <div
-          className="relative mx-auto mt-1 w-full max-w-[880px] md:-mt-3 md:w-[calc(100%-32px)]"
+          className="relative mx-auto mt-1 [@media(min-height:950px)]:pt-[18px] [@media(max-width:767px)_and_(min-height:900px)]:pt-[22px] w-full max-w-[880px] md:-mt-3 md:w-[calc(100%-32px)] [@media(min-width:768px)_and_(max-height:819px)]:[--dinner:188px!important]"
           style={{ "--dinner": "clamp(100px, 28.5vw, 272px)" } as CSSProperties}
         >
           <p
@@ -145,10 +146,10 @@ const HeroSection = () => {
               </span>
             </span>
 
-            <span className="block px-3.5 pt-3 md:grid md:grid-cols-[minmax(0,1.06fr)_minmax(0,1fr)] md:gap-8 md:px-7 md:pt-5">
+            <span className="block px-3.5 pt-3 md:grid md:grid-cols-[minmax(0,1.06fr)_minmax(0,1fr)] md:gap-8 md:px-7 md:pt-5 [@media(min-width:768px)_and_(max-height:819px)]:pt-3">
               <span className="block">
-                <span className="mb-2 hidden font-serif text-lg italic leading-6 text-foreground md:block">Your dinner plan</span>
-                <span className="flex flex-col gap-1.5">
+                <span className="mb-2 [@media(min-width:768px)_and_(max-height:819px)]:mb-1 hidden font-serif text-lg italic leading-6 text-foreground md:block">Your dinner plan</span>
+                <span className="flex flex-col gap-1.5 [@media(min-width:768px)_and_(max-height:819px)]:gap-1">
                   {HERO_ROWS.map((row) => <PlanRow key={row.day} row={row} />)}
                 </span>
               </span>
@@ -206,12 +207,12 @@ const HeroSection = () => {
       </div>
 
       {/* Wide cream curve in the page background, so the hero flows into the next section */}
-      <div className="relative z-20 -mt-9">
+      <div className="relative z-20 -mt-9 shrink-0">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           <div className="absolute left-1/2 top-0 h-[268px] w-[200%] -translate-x-1/2 bg-background md:h-[480px]" style={{ borderRadius: "50%" }} />
           <div className="absolute inset-x-0 bottom-0 top-[134px] bg-background md:top-[240px]" />
         </div>
-        <div className="relative flex flex-col items-center px-4 pb-7 pt-[33px] md:pb-5 md:pt-[18px]">
+        <div className="relative flex shrink-0 flex-col items-center px-4 pt-[33px] md:pt-[18px]">
           <Link
             id={HERO_CTA_ID}
             to={PRIMARY_CTA_HREF}
@@ -220,7 +221,7 @@ const HeroSection = () => {
             {PRIMARY_CTA_LABEL}
           </Link>
           <div className="mt-4 flex flex-col items-center gap-3 md:mt-2.5 md:flex-row md:gap-6">
-            <p className="max-w-[21rem] text-balance text-center text-[15px] leading-snug text-muted-foreground md:max-w-none">
+            <p className="max-w-[21rem] text-balance text-center text-[15px] leading-snug text-foreground/80 md:max-w-none">
               {offer.lead && <span className="font-semibold text-foreground">{offer.lead}</span>}
               {offer.rest}
             </p>
@@ -237,6 +238,7 @@ const HeroSection = () => {
           </div>
         </div>
       </div>
+      <div aria-hidden="true" className="relative z-20 min-h-8 flex-1 bg-background" />
 
       <HowItWorksDialog open={howOpen} onOpenChange={setHowOpen} trigger={null} />
     </section>

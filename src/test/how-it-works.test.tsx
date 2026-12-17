@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -61,5 +62,23 @@ describe("See how it works", () => {
     act(() => { vi.advanceTimersByTime(30000); });
     expect(within(dialog).getByRole("heading", { name: "Plan for the week you have." })).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Pause" })).toBeNull();
+  });
+});
+
+
+describe("shared controlled walkthrough", () => {
+  it("opens from either outside trigger and resets when reopened", () => {
+    const Harness = () => {
+      const [isOpen, setOpen] = useState(false);
+      return <><button onClick={() => setOpen(true)}>Sample plan</button><button onClick={() => setOpen(true)}>Walkthrough link</button><HowItWorksDialog open={isOpen} onOpenChange={setOpen} trigger={null} /></>;
+    };
+    render(<MemoryRouter><Harness /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Sample plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("heading", { name: "Practice ran late? Order in." })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Close$/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Walkthrough link" }));
+    expect(screen.getByRole("heading", { name: "Plan for the week you have." })).toBeInTheDocument();
   });
 });

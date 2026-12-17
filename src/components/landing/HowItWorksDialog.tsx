@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useReducedMotion } from "framer-motion";
 import { ArrowRight, Pause, Play } from "lucide-react";
@@ -45,6 +45,7 @@ interface HowItWorksDialogProps {
 
 const HowItWorksDialog = ({ open: controlledOpen, onOpenChange: onControlledChange, trigger }: HowItWorksDialogProps = {}) => {
   const reducedMotion = useReducedMotion();
+  const returnFocus = useRef<HTMLElement | null>(null);
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const [wasOpen, setWasOpen] = useState(open);
@@ -85,7 +86,18 @@ const HowItWorksDialog = ({ open: controlledOpen, onOpenChange: onControlledChan
       ) : trigger !== null ? (
         <DialogTrigger asChild>{trigger}</DialogTrigger>
       ) : null}
-      <DialogContent className="max-w-md">
+      <DialogContent
+        className="max-w-md"
+        onOpenAutoFocus={() => {
+          if (trigger === null) returnFocus.current = document.activeElement as HTMLElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (trigger === null && returnFocus.current?.isConnected) {
+            event.preventDefault();
+            returnFocus.current.focus();
+          }
+        }}
+      >
         <div aria-live="polite" className="space-y-4">
           <div className="space-y-2 rounded-2xl bg-gradient-to-br from-sage/25 via-primary/10 to-background p-4 pt-8">
             {current.cards.map((card) => (
