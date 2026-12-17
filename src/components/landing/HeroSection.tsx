@@ -77,7 +77,7 @@ const HeroSection = () => {
   }, [reducedMotion]);
 
   return (
-    <section data-testid="homepage-hero" className="relative flex min-h-screen flex-col overflow-hidden bg-primary pt-[calc(72px+env(safe-area-inset-top))] supports-[height:100svh]:min-h-[100svh] md:pt-[calc(86px+env(safe-area-inset-top))]">
+    <section data-testid="homepage-hero" style={{ "--dinner": "clamp(100px, 28.5vw, 272px)" } as CSSProperties} className="relative flex min-h-screen flex-col overflow-hidden bg-primary pt-[calc(72px+env(safe-area-inset-top))] supports-[height:100svh]:min-h-[100svh] md:pt-[calc(86px+env(safe-area-inset-top))]">
       {/* Soft light patches; the headline area stays darkest */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <div className="absolute -left-[22%] bottom-[16%] h-[380px] w-[560px] max-w-[130%] rounded-full bg-hero-moss-light/75 blur-3xl" />
@@ -85,9 +85,9 @@ const HeroSection = () => {
         <div className="absolute left-1/2 top-6 h-[300px] w-[820px] max-w-[170%] -translate-x-1/2 rounded-full bg-hero-moss-deep/80 blur-3xl" />
       </div>
 
-      <div aria-hidden="true" className="min-h-8 flex-1" />
-      <div className="relative z-10 shrink-0 px-4">
-        <h1 className="text-center font-serif text-[31px] font-semibold leading-[1.12] tracking-tight text-primary-foreground xs:text-[34px] md:text-[42px] lg:text-[54px] xl:text-[60px]">
+      <div aria-hidden="true" className="min-h-6 flex-1 md:min-h-8" />
+      <div className="relative z-10 shrink-0 px-4 max-md:contents">
+        <h1 className="text-center font-serif text-[31px] font-semibold leading-[1.12] tracking-tight text-primary-foreground max-md:relative max-md:z-10 max-md:shrink-0 max-md:px-4 xs:text-[34px] md:text-[42px] lg:text-[54px] xl:text-[60px]">
           <span className="sr-only">{HERO_SENTENCE}</span>
           <span aria-hidden="true">
             <span className="block md:inline">A whole week of </span>
@@ -115,8 +115,11 @@ const HeroSection = () => {
           </span>
         </h1>
 
+        {/* Phones share free height across three gaps. Fraunces' ascender starts
+            about 0.125em inside its line box; subtract that from the middle gap. */}
+        <div aria-hidden="true" className="min-h-6 flex-1 md:hidden" style={{ marginBottom: "calc(var(--dinner) * -0.125)" }} />
         <div
-          className="relative mx-auto mt-1 [@media(min-height:950px)]:pt-[18px] [@media(max-width:767px)_and_(min-height:900px)]:pt-[22px] w-full max-w-[880px] md:-mt-3 md:w-[calc(100%-32px)] [@media(min-width:768px)_and_(max-height:819px)]:[--dinner:188px!important]"
+          className="relative mx-auto [@media(min-width:768px)_and_(min-height:950px)]:pt-[18px] w-full max-w-[880px] max-md:z-10 max-md:shrink-0 max-md:w-[calc(100%-32px)] md:-mt-3 md:w-[calc(100%-32px)] [@media(min-width:768px)_and_(max-height:819px)]:[--dinner:188px!important]"
           style={{ "--dinner": "clamp(100px, 28.5vw, 272px)" } as CSSProperties}
         >
           <p
@@ -238,7 +241,7 @@ const HeroSection = () => {
           </div>
         </div>
       </div>
-      <div aria-hidden="true" className="relative z-20 min-h-8 flex-1 bg-background" />
+      <div aria-hidden="true" className="relative z-20 min-h-6 flex-1 bg-background md:min-h-8" />
 
       <HowItWorksDialog open={howOpen} onOpenChange={setHowOpen} trigger={null} />
     </section>

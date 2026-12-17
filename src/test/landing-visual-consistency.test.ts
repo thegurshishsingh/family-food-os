@@ -162,18 +162,20 @@ describe("Landing visual consistency", () => {
 
     for (const { file, content } of files) {
       const name = file.split("/").pop()!;
-      const hasMobileBranch = /\bmd:hidden\b/.test(content);
-      const hasDesktopBranch = /\bhidden\s+md:(flex|block|grid)\b/.test(content);
+      // An empty decorative spacer is not a separate card layout.
+      const layoutContent = content.replace(/<div\s+aria-hidden="true"[^>]*\/>/g, "");
+      const hasMobileBranch = /\bmd:hidden\b/.test(layoutContent);
+      const hasDesktopBranch = /\bhidden\s+md:(flex|block|grid)\b/.test(layoutContent);
       if (!hasMobileBranch || !hasDesktopBranch) continue;
 
       it(`${name} uses the same rounded-* set on desktop and mobile`, () => {
         // Crude but effective: split on md:hidden / hidden md:* markers
         // and compare the rounded utilities on each side.
-        const desktopChunk = content
+        const desktopChunk = layoutContent
           .split(/className="[^"]*\bmd:hidden\b[^"]*"/)
           .filter((_, i) => i % 2 === 0)
           .join("\n");
-        const mobileChunk = content
+        const mobileChunk = layoutContent
           .split(/className="[^"]*\bhidden\s+md:(flex|block|grid)\b[^"]*"/)
           .filter((_, i) => i % 2 === 0)
           .join("\n");
