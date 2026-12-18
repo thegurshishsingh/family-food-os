@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
+import { cleanGroceryQuantity, countMalformedIngredients, sanitizeGroceryRow, sanitizeIngredients } from "../_shared/ingredientSanity.ts";
 import { billingEnvironmentErrorResponse, billingRequiredResponse, hasBillingAccess, serverBillingEnvironment } from "../_shared/billing-rules.ts";
 
 const corsHeaders = {
@@ -121,6 +122,8 @@ serve(async (req) => {
         const built = await buildCustomRecipe(supabaseClient, household_id, selected_meal, lovableApiKey);
         if (built) mealToSave = { ...mealToSave, ...built };
       }
+      // The meal comes back from the browser: its ingredients are checked again before saving.
+      if (Array.isArray(mealToSave.ingredients)) mealToSave.ingredients = sanitizeIngredients(mealToSave.ingredients);
 
       const { error: updateError } = await supabaseClient
         .from("plan_days")
@@ -204,10 +207,10 @@ serve(async (req) => {
             const mergedQty = combineQuantities([existing.quantity || "", newQty].filter(Boolean));
             await supabaseClient
               .from("grocery_items")
-              .update({ quantity: mergedQty || existing.quantity, source: "swap" })
+              .update({ quantity: cleanGroceryQuantity(mergedQty || existing.quantity) || null, source: "swap" })
               .eq("id", existing.id);
           } else {
-            toInsert.push({
+            const row = sanitizeGroceryRow({
               plan_id: planId,
               item_name: group.name,
               quantity: newQty || null,
@@ -216,6 +219,7 @@ serve(async (req) => {
               is_staple: false,
               source: "swap",
             });
+            if (row) toInsert.push(row);
           }
         }
 
@@ -403,6 +407,15 @@ serve(async (req) => {
 
       const parsed = JSON.parse(toolCall.function.arguments);
       suggestions = parsed.meals || [parsed];
+      // Suggestions with broken ingredients are left out; the rest are shown.
+      const wellFormed = suggestions.filter((meal: any) => countMalformedIngredients([meal]) === 0);
+      if (wellFormed.length < suggestions.length) {
+        console.warn(`[swap-meal] ${suggestions.length - wellFormed.length} suggestion(s) had malformed ingredients`);
+        if (wellFormed.length > 0) suggestions = wellFormed;
+      }
+      suggestions = suggestions.map((meal: any) =>
+        Array.isArray(meal.ingredients) ? { ...meal, ingredients: sanitizeIngredients(meal.ingredients) } : meal
+      );
     } else {
       // Fallback mock
       suggestions = [
@@ -852,6 +865,7 @@ async function buildCustomRecipe(
   household_id: string,
   selected_meal: any,
   lovableApiKey: string,
+  attempt = 1,
 ): Promise<any | null> {
   const [hhRes, prefsRes] = await Promise.all([
     client
@@ -945,6 +959,12 @@ async function buildCustomRecipe(
   const tc = out.choices?.[0]?.message?.tool_calls?.[0];
   if (!tc) return null;
   const built = JSON.parse(tc.function.arguments);
+  // Broken ingredients: ask once more, then keep only what can be cleaned safely.
+  if (countMalformedIngredients([built]) > 0) {
+    console.warn(`[swap-meal] custom recipe had malformed ingredients (attempt ${attempt})`);
+    if (attempt < 2) return buildCustomRecipe(client, household_id, selected_meal, lovableApiKey, attempt + 1);
+  }
+  built.ingredients = sanitizeIngredients(built.ingredients);
 
   // Dedup ingredients in the AI response itself
   const seen = new Map<string, any>();

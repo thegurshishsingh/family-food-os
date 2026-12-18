@@ -1,4 +1,5 @@
 import type { Ingredient } from "./nutrition.ts";
+import { sanitizeGroceryRow, sanitizeIngredients } from "./ingredientSanity.ts";
 
 export interface GroceryItemRow {
   category: "produce" | "protein" | "dairy" | "pantry" | "frozen" | "snacks" | "household";
@@ -144,7 +145,8 @@ export function buildGroceryListFromDays(
 
   for (const day of days) {
     if (day.meal_mode !== "cook" && day.meal_mode !== "emergency") continue;
-    const list = Array.isArray(day.ingredients) ? day.ingredients : [];
+    // Last line of defence: malformed ingredients never reach the grocery list.
+    const list = Array.isArray(day.ingredients) ? sanitizeIngredients(day.ingredients) : [];
     for (const ing of list) {
       const rawName = (ing?.name || "").trim();
       if (!rawName || SKIP_STAPLES.test(rawName)) continue;
@@ -203,7 +205,10 @@ export function buildGroceryListFromDays(
     return catDiff !== 0 ? catDiff : a.item_name.localeCompare(b.item_name);
   });
 
-  return items;
+  return items
+    .map((item) => sanitizeGroceryRow(item))
+    .filter((item): item is GroceryItemRow => item !== null)
+    .map((item) => ({ ...item, quantity: item.quantity || "1" }));
 }
 /**
  * Grocery list after "Replace the rest of this week": covers the kept days as

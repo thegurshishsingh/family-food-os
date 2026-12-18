@@ -7,6 +7,7 @@ import { copyLeftoverSources } from "../_shared/leftovers.ts";
 import { addDaysToDateString, computePlanWeekStart, getMondayForDate, resolveUserLocalDate } from "../_shared/weekDates.ts";
 import { decideWeekReplace, resolveTargetWeekStart, restrictSetupToDays } from "../_shared/weekReplace.ts";
 import { buildGroceryListFromDays, buildGroceriesAfterReplace } from "../_shared/groceryBuilder.ts";
+import { countMalformedIngredients, sanitizeGroceryRow, sanitizeIngredients } from "../_shared/ingredientSanity.ts";
 import { billingEnvironmentErrorResponse, billingRequiredResponse, hasBillingAccess, serverBillingEnvironment } from "../_shared/billing-rules.ts";
 
 const corsHeaders = {
@@ -360,6 +361,9 @@ BEHAVIORAL LEARNING: Use ALL check-in data, feedback history, and implicit signa
 Every meal must be a REAL, specific recipe with a proper name. Recipes must be detailed enough for a beginner cook to follow.
 
 Return ONLY valid JSON, no markdown.`;
+      // The AI occasionally returns broken structured output (JSON fragments glued into ingredient
+      // names and amounts). Such a plan is asked for once more before anything is saved.
+      for (let attempt = 1; ; attempt++) {
       const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
         signal: AbortSignal.timeout(120_000),
         method: "POST",
@@ -480,11 +484,42 @@ Return ONLY valid JSON, no markdown.`;
 
       const aiResult = await aiResponse.json();
       const toolCall = aiResult.choices?.[0]?.message?.tool_calls?.[0];
-      if (!toolCall) throw new Error("No tool call returned from AI");
-
-      planData = JSON.parse(toolCall.function.arguments);
+      let problem = "";
+      if (!toolCall) {
+        problem = "No tool call returned from AI";
+      } else {
+        try {
+          const parsedPlan = JSON.parse(toolCall.function.arguments);
+          const malformed = countMalformedIngredients(parsedPlan?.days);
+          // A malformed second answer is still kept: it is cleaned below, which beats no plan.
+          if (malformed === 0 || !planData || attempt >= 2) planData = parsedPlan;
+          if (malformed > 0) problem = `${malformed} malformed ingredients`;
+        } catch {
+          problem = "AI returned a plan that could not be read";
+        }
+      }
+      if (!problem) break;
+      console.warn(`[generate-meal-plan] AI output failed validation (attempt ${attempt}): ${problem}`);
+      if (attempt >= 2) {
+        if (!planData?.days) throw new Error(problem);
+        break;
+      }
+      }
     } else {
       planData = generateMockPlan(household, preferences, context, setup, daysToGenerate);
+    }
+
+    // Every ingredient is checked before it is scaled, scored or saved: junk that can be removed
+    // safely is removed, anything else is dropped. A family never sees raw AI output.
+    const sanityReport = { cleaned: 0, dropped: 0, examples: [] as string[] };
+    planData.days = (planData.days || []).map((d: any) =>
+      Array.isArray(d.ingredients) ? { ...d, ingredients: sanitizeIngredients(d.ingredients, sanityReport) } : d
+    );
+    if (Array.isArray(planData.grocery_items)) {
+      planData.grocery_items = planData.grocery_items.map((g: any) => sanitizeGroceryRow(g)).filter(Boolean);
+    }
+    if (sanityReport.cleaned || sanityReport.dropped) {
+      console.warn("[generate-meal-plan] ingredients cleaned before saving", JSON.stringify(sanityReport));
     }
 
     // ─── DETERMINISTIC REALITY SCORE ───
