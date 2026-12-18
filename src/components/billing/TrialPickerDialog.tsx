@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { StripeEmbeddedCheckout } from "@/components/StripeEmbeddedCheckout";
 import { availableBillingPrices, checkoutOffer, checkoutTermsLine, formatBillingPrice } from "@/lib/billing";
 import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
+import { createCheckoutSecretCache, requestCheckoutSecret } from "@/lib/checkoutSession";
 
 interface TrialPickerDialogProps {
   open: boolean;
@@ -31,6 +32,21 @@ export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: Tr
   const selectedPrice = prices.find((price) => price.id === selectedPriceId) ?? prices[0];
   const checkoutPrice = prices.find((price) => price.id === checkoutPriceId);
   const returnUrl = `${window.location.origin}/planner?checkout=success&session_id={CHECKOUT_SESSION_ID}`;
+
+  // The session for the highlighted plan is started as soon as the picker shows it,
+  // so the card form does not wait for it after the tap.
+  const secrets = useRef<ReturnType<typeof createCheckoutSecretCache>>();
+  if (!secrets.current) {
+    secrets.current = createCheckoutSecretCache((priceId) => requestCheckoutSecret(priceId, returnUrl));
+  }
+  const prefetchPriceId = open && !offer.blocked ? selectedPrice?.id : undefined;
+  useEffect(() => {
+    if (prefetchPriceId) secrets.current?.get(prefetchPriceId).catch(() => undefined);
+  }, [prefetchPriceId]);
+  const getCheckoutSecret = useCallback(
+    () => secrets.current!.get(checkoutPriceId ?? ""),
+    [checkoutPriceId],
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -100,7 +116,12 @@ export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: Tr
                 </p>
                 <Button variant="ghost" size="sm" onClick={() => setCheckoutPriceId(null)}>Back</Button>
               </div>
-              <StripeEmbeddedCheckout priceId={checkoutPrice.id} returnUrl={returnUrl} />
+              <StripeEmbeddedCheckout
+                key={checkoutPrice.id}
+                priceId={checkoutPrice.id}
+                returnUrl={returnUrl}
+                getClientSecret={getCheckoutSecret}
+              />
             </>
           )}
         </div>

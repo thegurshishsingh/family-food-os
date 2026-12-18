@@ -11,6 +11,16 @@ import {
   checkoutOffer,
   serverBillingEnvironment,
 } from "../_shared/billing-rules.ts";
+import { createLookupCache, resolveCheckoutCustomer, withFreshRetry } from "../_shared/checkout-lookup.ts";
+
+// Stripe price id per "environment:lookup key", looked up once per function instance.
+const priceCache = createLookupCache(async (key: string) => {
+  const [environment, priceId] = key.split(":");
+  const prices = await createStripeClient(environment as "sandbox" | "live").prices.list({ lookup_keys: [priceId] });
+  const stripePrice = prices.data[0];
+  if (!stripePrice || stripePrice.type !== "recurring") throw new Error("Price not found");
+  return stripePrice.id;
+});
 
 const requestSchema = z.object({
   priceId: z.string().regex(/^[a-zA-Z0-9_-]+$/),
@@ -61,6 +71,7 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const startedAt = performance.now();
     const token = req.headers.get("Authorization")?.replace("Bearer ", "");
     if (!token) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -103,12 +114,24 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-    const { data: history, error: historyError } = await serviceClient
-      .from("subscriptions")
-      .select("status")
-      .eq("user_id", user.id)
-      .eq("environment", environment);
+    const authMs = performance.now() - startedAt;
+    const [{ data: history, error: historyError }, savedCustomer] = await Promise.all([
+      serviceClient
+        .from("subscriptions")
+        .select("status, stripe_customer_id")
+        .eq("user_id", user.id)
+        .eq("environment", environment)
+        .order("created_at", { ascending: false }),
+      serviceClient
+        .from("billing_customers")
+        .select("stripe_customer_id")
+        .eq("user_id", user.id)
+        .eq("environment", environment)
+        .maybeSingle(),
+    ]);
     if (historyError) throw historyError;
+    if (savedCustomer.error) console.error("Reading the saved checkout customer failed", savedCustomer.error.message);
+    const dbMs = performance.now() - startedAt - authMs;
     const offer = checkoutOffer((history ?? []).map((row) => row.status));
     if (offer.blocked) {
       return new Response(JSON.stringify({
@@ -121,29 +144,61 @@ Deno.serve(async (req) => {
     }
 
     const stripe = createStripeClient(environment);
-    const prices = await stripe.prices.list({ lookup_keys: [priceId] });
-    const stripePrice = prices.data[0];
-    if (!stripePrice || stripePrice.type !== "recurring") throw new Error("Price not found");
+    const priceKey = `${environment}:${priceId}`;
+    let customerSource = "";
+    let lookupMs = 0;
+    const session = await withFreshRetry(async (fresh) => {
+      const lookupStartedAt = performance.now();
+      if (fresh) {
+        // A remembered customer or price no longer exists in Stripe: look both up again.
+        priceCache.forget(priceKey);
+        await serviceClient.from("billing_customers").delete().eq("user_id", user.id).eq("environment", environment);
+      }
+      const [stripePriceId, customer] = await Promise.all([
+        priceCache.get(priceKey),
+        resolveCheckoutCustomer({
+          saved: fresh ? null : savedCustomer.data?.stripe_customer_id,
+          history: fresh ? null : history?.[0]?.stripe_customer_id,
+          findOrCreate: () => resolveOrCreateCustomer(stripe, { email: user.email ?? undefined, userId: user.id }),
+          save: async (customerId) => {
+            const { error } = await serviceClient.from("billing_customers").upsert({
+              user_id: user.id,
+              environment,
+              stripe_customer_id: customerId,
+              updated_at: new Date().toISOString(),
+            }, { onConflict: "user_id,environment" });
+            if (error) throw new Error(error.message);
+          },
+        }),
+      ]);
+      customerSource = customer.source;
+      lookupMs = performance.now() - lookupStartedAt;
 
-    const customerId = await resolveOrCreateCustomer(stripe, {
-      email: user.email ?? undefined,
-      userId: user.id,
+      return await stripe.checkout.sessions.create({
+        line_items: [{ price: stripePriceId, quantity: 1 }],
+        mode: "subscription",
+        ui_mode: "embedded_page",
+        return_url: returnUrl,
+        customer: customer.customerId,
+        payment_method_collection: "always",
+        metadata: { userId: user.id, managed_payments: "true" },
+        subscription_data: {
+          ...(offer.trialDays > 0 && { trial_period_days: offer.trialDays }),
+          metadata: { userId: user.id },
+        },
+        managed_payments: { enabled: true },
+      } as Stripe.Checkout.SessionCreateParams);
     });
 
-    const session = await stripe.checkout.sessions.create({
-      line_items: [{ price: stripePrice.id, quantity: 1 }],
-      mode: "subscription",
-      ui_mode: "embedded_page",
-      return_url: returnUrl,
-      customer: customerId,
-      payment_method_collection: "always",
-      metadata: { userId: user.id, managed_payments: "true" },
-      subscription_data: {
-        ...(offer.trialDays > 0 && { trial_period_days: offer.trialDays }),
-        metadata: { userId: user.id },
-      },
-      managed_payments: { enabled: true },
-    } as Stripe.Checkout.SessionCreateParams);
+    const totalMs = performance.now() - startedAt;
+    console.log("create-checkout-session timing", JSON.stringify({
+      authMs: Math.round(authMs),
+      dbMs: Math.round(dbMs),
+      lookupMs: Math.round(lookupMs),
+      sessionMs: Math.round(totalMs - authMs - dbMs - lookupMs),
+      totalMs: Math.round(totalMs),
+      customerSource,
+    }));
 
     return new Response(JSON.stringify({ clientSecret: session.client_secret }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

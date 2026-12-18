@@ -22,7 +22,7 @@ function claimsTable() {
   };
 }
 
-function setup(send = vi.fn(async () => ({ sent: true as const }))) {
+function setup(send = vi.fn(async (_template: string, _to: string, _options: unknown) => ({ sent: true as const }))) {
   const table = claimsTable();
   const log = vi.fn(async (_row: Record<string, unknown>) => ({ error: null }));
   const deps = { send, log, claim: table.claim, release: table.release };

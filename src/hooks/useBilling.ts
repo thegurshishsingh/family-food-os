@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { getBillingAccess, trialDaysLeft } from "@/lib/billing";
-import { getStripeEnvironment } from "@/lib/stripe";
+import { getStripe, getStripeEnvironment } from "@/lib/stripe";
 import { fetchIsCurrentUserAdmin } from "@/lib/currentUserAdmin";
 import { refreshUntilSubscribed } from "@/lib/billingRefresh";
 
@@ -47,6 +47,17 @@ export function useBilling() {
     status: subscription?.status,
     pastDueSince: subscription?.past_due_since,
   });
+
+  // A family that will need the card form gets Stripe's script loaded now, not on the tap.
+  const willNeedCheckout = query.isSuccess && !access.allowed;
+  useEffect(() => {
+    if (!willNeedCheckout) return;
+    try {
+      getStripe().catch(() => undefined);
+    } catch {
+      // Payments not configured for this build: the checkout itself reports it.
+    }
+  }, [willNeedCheckout]);
 
   return {
     loading: authLoading || (!!user && query.isLoading),
