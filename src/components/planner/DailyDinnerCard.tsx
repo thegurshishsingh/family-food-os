@@ -92,6 +92,8 @@ interface DailyDinnerCardProps {
   onFeedback: (day: PlanDay, feedback: FeedbackType) => void;
   onDaysUpdated: (nextDays: PlanDay[]) => void;
   onCarriedMealsChanged?: () => void;
+  /** Leftover nights whose dinner was moved away and that now need a dinner of their own. */
+  onLeftoversOrphaned?: (dayIds: string[]) => void;
 }
 
 const DailyDinnerCard = ({
@@ -109,6 +111,7 @@ const DailyDinnerCard = ({
   onFeedback,
   onDaysUpdated,
   onCarriedMealsChanged,
+  onLeftoversOrphaned,
 }: DailyDinnerCardProps) => {
   const allowYesterday = Boolean(yesterdayDay && !yesterdayCheckedIn && canLogLastNight());
   const [loggingTarget, setLoggingTarget] = useState<"yesterday" | "today">(
@@ -300,7 +303,11 @@ const DailyDinnerCard = ({
         appliedReshuffle = { dayId: activeDay.id, ...priorReshuffle, undone: false };
       }
     }
-    const reshuffle = priorReshuffle ? null : computeReshuffle(days, activeDay.id, action);
+    // Past days and logged dinners are never changed by a move.
+    const protectedDays = days
+      .filter((d) => d.day_of_week < activeDay.day_of_week || checkedInDays.has(d.id))
+      .map((d) => d.day_of_week);
+    const reshuffle = priorReshuffle ? null : computeReshuffle(days, activeDay.id, action, protectedDays);
     if (reshuffle) {
       const updateResults = await Promise.all(
         reshuffle.updates.map((u) =>
@@ -355,6 +362,7 @@ const DailyDinnerCard = ({
         onCarriedMealsChanged?.();
         appliedReshuffle = { dayId: activeDay.id, plan: reshuffle, carriedMealId, undone: false };
         saveStoredReshuffle(activeDay.id, { plan: reshuffle, carriedMealId });
+        if (reshuffle.orphanedLeftoverDayIds?.length) onLeftoversOrphaned?.(reshuffle.orphanedLeftoverDayIds);
       }
     }
 

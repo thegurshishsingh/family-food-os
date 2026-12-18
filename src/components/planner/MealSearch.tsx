@@ -11,12 +11,13 @@ import { DAYS, type PlanDay } from "./types";
 import type { MealSuggestion } from "./SwapMealDialog";
 import { formatCalories, formatGrams } from "@/lib/nutritionFormat";
 import { isBillingRequiredError } from "@/lib/billingErrors";
+import { getLocalDateString } from "@/lib/weekDates";
 
 interface MealSearchProps {
   days: PlanDay[];
   householdId: string;
   todayDow: number;
-  onAdded: (dayId: string, meal: MealSuggestion) => void;
+  onAdded: (dayId: string, meal: MealSuggestion, leftoverUpdates?: unknown[]) => void;
   billingBlocked: boolean;
   environment: "sandbox" | "live";
   onRequireBilling: () => void;
@@ -133,13 +134,15 @@ const MealSearch = ({ days, householdId, todayDow, onAdded, billingBlocked, envi
           environment,
           action: "confirm",
           selected_meal: previewMeal,
+          local_date: getLocalDateString(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
       });
       if (error) throw error;
       if (data?.meal) {
-        onAdded(selectedDayId, data.meal);
+        onAdded(selectedDayId, data.meal, data.leftover_updates);
         const dayName = DAYS[days.find((d) => d.id === selectedDayId)?.day_of_week ?? 0];
-        toast({ title: "Meal added!", description: `${data.meal.meal_name} is now on ${dayName}. Grocery list updated.` });
+        toast({ title: "Meal added!", description: [`${data.meal.meal_name} is now on ${dayName}. Grocery list updated.`, ...(data.notices ?? [])].join(" ") });
         setDialogOpen(false);
         setPreviewMeal(null);
         setQuery("");

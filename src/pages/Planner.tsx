@@ -31,6 +31,7 @@ import PlanTypeChooser from "@/components/planner/PlanTypeChooser";
 import RetroCheckInDialog from "@/components/planner/RetroCheckInDialog";
 import { DAYS, type PlanDay, type WeeklyPlan, type FeedbackType, type MealMode } from "@/components/planner/types";
 import { resolvePerServingMacros } from "@/lib/nutrition";
+import { staleLeftoverNotice } from "../../supabase/functions/_shared/leftoverFollow";
 import { formatStartDay, formatWeekRange, getLocalDateString, isPlanCurrentWeek, isPlanFutureWeek } from "@/lib/weekDates";
 import { countSetupNights } from "@/lib/nightCounts";
 import { toPossessive } from "@/lib/possessive";
@@ -516,6 +517,50 @@ const Planner = () => {
     return false;
   };
 
+  /** Leftover nights the server rewrote to follow a swapped dinner. */
+  const applyLeftoverUpdates = (updates?: any[]) => {
+    if (!Array.isArray(updates) || updates.length === 0) return;
+    setDays((prev) =>
+      prev.map((d) => {
+        const u = updates.find((x) => x?.id === d.id);
+        return u ? withPerServingNutrition({ ...d, ...u }, householdSize) : d;
+      }),
+    );
+  };
+
+  /** A leftover night whose dinner was moved away gets one quick dinner of its own. */
+  const replaceOrphanedLeftovers = async (dayIds: string[]) => {
+    if (!household) return;
+    for (const dayId of dayIds) {
+      const dow = days.find((d) => d.id === dayId)?.day_of_week;
+      try {
+        const { data, error } = await supabase.functions.invoke("swap-meal", {
+          body: {
+            plan_day_id: dayId,
+            household_id: household.id,
+            environment: billingEnvironment,
+            action: "replace_leftover",
+            local_date: getLocalDateString(),
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          },
+        });
+        if (error) throw error;
+        if (!data?.meal) continue;
+        const meal = data.meal;
+        setDays((prev) =>
+          prev.map((d) =>
+            d.id === dayId
+              ? withPerServingNutrition({ ...d, meal_mode: "cook", meal_name: meal.meal_name, meal_description: meal.meal_description ?? null, cuisine_type: meal.cuisine_type || null, prep_time_minutes: meal.prep_time_minutes || null, calories: meal.calories ?? null, protein_g: meal.protein_g ?? null, carbs_g: meal.carbs_g ?? null, fat_g: meal.fat_g ?? null, fiber_g: meal.fiber_g ?? null, ingredients: meal.ingredients || null, instructions: meal.instructions || null, notes: null }, householdSize)
+              : d,
+          ),
+        );
+        if (data.notice) toast({ title: "Plan updated", description: `${data.notice} Grocery list updated.` });
+      } catch {
+        if (dow != null) toast({ title: "One night needs a look", description: staleLeftoverNotice(dow) });
+      }
+    }
+  };
+
   const swapMeal = async (day: PlanDay) => {
     if (!household || requireTrialForSwap()) return;
     setSwappingDay(day.id);
@@ -553,6 +598,8 @@ const Planner = () => {
           environment: billingEnvironment,
           action: "confirm",
           selected_meal: meal,
+          local_date: getLocalDateString(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
       });
       if (error) throw error;
@@ -565,7 +612,8 @@ const Planner = () => {
           )
         );
         setDayFeedback((prev) => { const n = { ...prev }; delete n[swapDayContext.id]; return n; });
-        toast({ title: "Meal swapped!", description: `Now serving: ${data.meal.meal_name}. Grocery list updated.` });
+        applyLeftoverUpdates(data.leftover_updates);
+        toast({ title: "Meal swapped!", description: [`Now serving: ${data.meal.meal_name}. Grocery list updated.`, ...(data.notices ?? [])].join(" ") });
         setSwapDialogOpen(false);
         setSwapSuggestions([]);
         setSwapDayContext(null);
@@ -779,7 +827,8 @@ const Planner = () => {
             days={days}
             householdId={household.id}
             todayDow={todayDow}
-            onAdded={(dayId, meal) => {
+            onAdded={(dayId, meal, leftoverUpdates) => {
+              applyLeftoverUpdates(leftoverUpdates as any[]);
               setDays((prev) =>
                 prev.map((d) =>
                   d.id === dayId
@@ -931,6 +980,7 @@ const Planner = () => {
               onFeedback={submitFeedback}
               onDaysUpdated={(nextDays) => setDays(nextDays)}
               onCarriedMealsChanged={() => void loadCarriedMeals()}
+              onLeftoversOrphaned={(dayIds) => void replaceOrphanedLeftovers(dayIds)}
             />
           </div>
         )}

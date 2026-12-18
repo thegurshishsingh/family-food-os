@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
 import { cleanGroceryQuantity, countMalformedIngredients, sanitizeGroceryRow, sanitizeIngredients } from "../_shared/ingredientSanity.ts";
+import { ownDinnerNotice, planLeftoverFollow, protectedDayIndexes } from "../_shared/leftoverFollow.ts";
+import { resolveUserLocalDate } from "../_shared/weekDates.ts";
 import { billingEnvironmentErrorResponse, billingRequiredResponse, hasBillingAccess, serverBillingEnvironment } from "../_shared/billing-rules.ts";
 
 const corsHeaders = {
@@ -33,7 +35,7 @@ serve(async (req) => {
     } = await userClient.auth.getUser();
     if (authError || !user) throw new Error("Unauthorized");
 
-    const { plan_day_id, household_id, action, selected_meal, environment } = await req.json();
+    const { plan_day_id, household_id, action, selected_meal, environment, local_date, timezone } = await req.json();
     if (!plan_day_id || !household_id) throw new Error("plan_day_id and household_id required");
 
     // Resolve resources with the caller's permissions before any AI call or write.
@@ -61,7 +63,7 @@ serve(async (req) => {
     // The requested meal must belong to the household verified above.
     const { data: currentPlan, error: planError } = await userClient
       .from("weekly_plans")
-      .select("id")
+      .select("id, week_start")
       .eq("id", currentDay.plan_id)
       .eq("household_id", household.id)
       .single();
@@ -78,6 +80,19 @@ serve(async (req) => {
     if (!(await hasBillingAccess(userClient, user.id, billingEnvironment))) {
       return billingRequiredResponse(corsHeaders);
     }
+
+    // A leftover night whose dinner is gone becomes a dinner of its own (asked for after a check-in move).
+    const replacingLeftover = action === "replace_leftover";
+    if (replacingLeftover) {
+      const guard = await loadWeekGuard(supabaseClient, currentPlan, user.id, local_date, timezone);
+      if (currentDay.meal_mode !== "leftovers" || guard.protectedDays.includes(currentDay.day_of_week)) {
+        return new Response(JSON.stringify({ success: true, skipped: true }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+    // The dinner the suggestions are written for: a cook night when a leftover night is being replaced.
+    const suggestDay = replacingLeftover ? { ...currentDay, meal_mode: "cook" } : currentDay;
 
     const confirmWithoutAI =
       action === "confirm" &&
@@ -125,6 +140,14 @@ serve(async (req) => {
       // The meal comes back from the browser: its ingredients are checked again before saving.
       if (Array.isArray(mealToSave.ingredients)) mealToSave.ingredients = sanitizeIngredients(mealToSave.ingredients);
 
+      // The week as it was, read before the swap, so leftover nights that reused this dinner can follow it.
+      let weekGuard: WeekGuard | null = null;
+      try {
+        weekGuard = await loadWeekGuard(supabaseClient, currentPlan, user.id, local_date, timezone);
+      } catch (err) {
+        console.error("[swap-meal] could not read the week for leftover nights:", err);
+      }
+
       const { error: updateError } = await supabaseClient
         .from("plan_days")
         .update({
@@ -168,74 +191,47 @@ serve(async (req) => {
       }
 
       // Insert new ingredients with de-duplication against remaining items
-      const newIngredients = (mealToSave.ingredients as any[]) || [];
-      console.log(`[swap-meal] Processing ${newIngredients.length} new ingredients with dedup`);
+      await addMealGroceries(supabaseClient, planId, (mealToSave.ingredients as any[]) || []);
 
-      if (newIngredients.length > 0) {
-        // Re-fetch what's left so we can merge into existing rows
-        const { data: remaining } = await supabaseClient
-          .from("grocery_items")
-          .select("id, item_name, quantity")
-          .eq("plan_id", planId);
-
-        const remainingByKey = new Map<string, { id: string; item_name: string; quantity: string | null }>();
-        for (const row of remaining || []) {
-          const key = normalizeIngredientName(row.item_name);
-          if (key && !remainingByKey.has(key)) remainingByKey.set(key, row);
-        }
-
-        // Group incoming ingredients by normalized name first
-        const incomingByKey = new Map<string, { name: string; parts: string[] }>();
-        for (const ing of newIngredients) {
-          const key = normalizeIngredientName(ing.name);
-          if (!key) continue;
-          const part = ing.quantity ? `${ing.quantity}${ing.unit ? " " + ing.unit : ""}`.trim() : "";
-          const entry = incomingByKey.get(key);
-          if (entry) {
-            if (part) entry.parts.push(part);
-          } else {
-            incomingByKey.set(key, { name: ing.name, parts: part ? [part] : [] });
+      // Leftover nights that reused the replaced dinner now reuse the new one. Past and logged nights never change.
+      const leftoverUpdates: any[] = [];
+      const notices: string[] = [];
+      if (weekGuard) {
+        try {
+          const follow = planLeftoverFollow({
+            daysBefore: weekGuard.days,
+            changed: [{
+              day_of_week: currentDay.day_of_week,
+              meal_mode: currentDay.meal_mode,
+              meal_name: mealToSave.meal_name,
+              cuisine_type: mealToSave.cuisine_type || null,
+              calories: mealToSave.calories ?? null,
+              protein_g: mealToSave.protein_g ?? null,
+              carbs_g: mealToSave.carbs_g ?? null,
+              fat_g: mealToSave.fat_g ?? null,
+              fiber_g: mealToSave.fiber_g ?? null,
+              ingredients: mealToSave.ingredients || null,
+            }],
+            protectedDays: weekGuard.protectedDays,
+          });
+          for (const item of follow.follow) {
+            const { error: followErr } = await supabaseClient.from("plan_days").update(item.patch).eq("id", item.day.id);
+            if (followErr) {
+              console.error("[swap-meal] leftover night not updated:", followErr.message);
+              continue;
+            }
+            leftoverUpdates.push({ id: item.day.id, day_of_week: item.day.day_of_week, ...item.patch });
+            notices.push(item.notice);
           }
-        }
-
-        const toInsert: any[] = [];
-        for (const [key, group] of incomingByKey) {
-          const newQty = combineQuantities(group.parts);
-          const existing = remainingByKey.get(key);
-          if (existing) {
-            // Merge into existing row
-            const mergedQty = combineQuantities([existing.quantity || "", newQty].filter(Boolean));
-            await supabaseClient
-              .from("grocery_items")
-              .update({ quantity: cleanGroceryQuantity(mergedQty || existing.quantity) || null, source: "swap" })
-              .eq("id", existing.id);
-          } else {
-            const row = sanitizeGroceryRow({
-              plan_id: planId,
-              item_name: group.name,
-              quantity: newQty || null,
-              category: categorizeIngredient(group.name),
-              is_checked: false,
-              is_staple: false,
-              source: "swap",
-            });
-            if (row) toInsert.push(row);
+          if (follow.follow.length || follow.orphaned.length) {
+            console.log(`[swap-meal] leftovers: ${leftoverUpdates.length} followed, ${follow.orphaned.length} left without a source`);
           }
-        }
-
-        if (toInsert.length > 0) {
-          const { error: insertErr } = await supabaseClient.from("grocery_items").insert(toInsert);
-          if (insertErr) console.error(`[swap-meal] Failed to insert groceries:`, insertErr.message);
-          else
-            console.log(
-              `[swap-meal] Inserted ${toInsert.length} new + merged ${incomingByKey.size - toInsert.length} existing`,
-            );
-        } else {
-          console.log(`[swap-meal] All ${incomingByKey.size} ingredients merged into existing grocery rows`);
+        } catch (err) {
+          console.error("[swap-meal] leftover follow failed:", err);
         }
       }
 
-      return new Response(JSON.stringify({ success: true, meal: mealToSave }), {
+      return new Response(JSON.stringify({ success: true, meal: mealToSave, leftover_updates: leftoverUpdates, notices }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -284,7 +280,7 @@ serve(async (req) => {
     if (lovableApiKey) {
       const householdServings = Math.max(1, (Number(household.num_adults) || 0) + (Number(household.num_children) || 0));
       const prompt = [
-        `Suggest THREE alternative ${currentDay.meal_mode} meals for ${dayNames[currentDay.day_of_week]} for a family of ${household.num_adults} adults and ${household.num_children} children.`,
+        `Suggest THREE alternative ${suggestDay.meal_mode} meals for ${dayNames[currentDay.day_of_week]} for a family of ${household.num_adults} adults and ${household.num_children} children.`,
         `Current meal to replace: "${currentDay.meal_name}".`,
         `Other meals already planned this week (avoid duplicates): ${otherMeals.join(", ")}.`,
         preferences?.cuisines_liked?.length ? `Preferred cuisines: ${preferences.cuisines_liked.join(", ")}.` : "",
@@ -299,7 +295,10 @@ serve(async (req) => {
         dislikedMeals.filter((m) => !hardExcludeMeals.includes(m)).length
           ? `Soft-avoid (recently disliked once): ${dislikedMeals.filter((m) => !hardExcludeMeals.includes(m)).join(", ")}.`
           : "",
-        `Meal mode: ${currentDay.meal_mode}.`,
+        `Meal mode: ${suggestDay.meal_mode}.`,
+        replacingLeftover
+          ? `This night was planned as leftovers of a dinner that is no longer being cooked. Suggest quick, simple dinners (30 minutes or less).`
+          : "",
         preferences?.cooking_time_tolerance
           ? `Cooking time tolerance: ${preferences.cooking_time_tolerance}. Match the replacement meal's prep time to this preference.`
           : "",
@@ -519,6 +518,42 @@ serve(async (req) => {
       };
     });
 
+    // A leftover night with nothing left to reuse: save the first quick dinner and buy for it.
+    if (replacingLeftover) {
+      const pick = suggestions.find((m: any) => m?.meal_name && Array.isArray(m.ingredients) && m.ingredients.length > 0);
+      if (!pick) throw new Error("No dinner could be planned for that night");
+      const { error: ownErr } = await supabaseClient
+        .from("plan_days")
+        .update({
+          meal_mode: "cook",
+          meal_name: pick.meal_name,
+          meal_description: pick.meal_description,
+          cuisine_type: pick.cuisine_type || null,
+          prep_time_minutes: pick.prep_time_minutes || null,
+          calories: pick.calories,
+          protein_g: pick.protein_g,
+          carbs_g: pick.carbs_g,
+          fat_g: pick.fat_g,
+          fiber_g: pick.fiber_g || null,
+          ingredients: pick.ingredients || null,
+          instructions: pick.instructions || null,
+          leftover_source_day: null,
+          notes: null,
+          was_swapped: true,
+        })
+        .eq("id", plan_day_id);
+      if (ownErr) throw ownErr;
+      await addMealGroceries(supabaseClient, currentDay.plan_id, pick.ingredients || []);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          meal: { ...pick, meal_mode: "cook" },
+          notice: ownDinnerNotice(currentDay.day_of_week, pick.meal_name),
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     // Return suggestions without saving — user picks one
     return new Response(JSON.stringify({ success: true, suggestions }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -533,6 +568,106 @@ serve(async (req) => {
     await releaseAI?.();
   }
 });
+
+interface WeekGuard {
+  days: any[];
+  protectedDays: number[];
+}
+
+/** The plan's days plus the ones a change must never touch: past days and logged dinners. */
+async function loadWeekGuard(
+  client: any,
+  plan: { id: string; week_start: string },
+  userId: string,
+  localDate?: string | null,
+  timezone?: string | null,
+): Promise<WeekGuard> {
+  const { data: days, error } = await client.from("plan_days").select("*").eq("plan_id", plan.id);
+  if (error) throw error;
+  const ids = (days || []).map((d: any) => d.id);
+  const [checkins, ratings, device] = await Promise.all([
+    client.from("evening_checkins").select("plan_day_id").in("plan_day_id", ids),
+    client.from("meal_feedback").select("plan_day_id").in("plan_day_id", ids),
+    client.from("push_subscriptions").select("timezone").eq("user_id", userId).order("updated_at", { ascending: false }).limit(1),
+  ]);
+  if (checkins.error) throw checkins.error;
+  if (ratings.error) throw ratings.error;
+  const loggedIds = new Set([...(checkins.data || []), ...(ratings.data || [])].map((r: any) => r.plan_day_id));
+  const loggedDays = (days || []).filter((d: any) => loggedIds.has(d.id)).map((d: any) => d.day_of_week);
+  const savedZone = device.data?.[0]?.timezone;
+  const zone = timezone || (savedZone && savedZone !== "UTC" ? savedZone : "America/Chicago");
+  const today = resolveUserLocalDate(localDate, zone);
+  const todayIdx = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${plan.week_start}T00:00:00Z`)) / 86_400_000);
+  return { days: days || [], protectedDays: protectedDayIndexes(Number.isFinite(todayIdx) ? todayIdx : 7, loggedDays) };
+}
+
+/** Adds a dinner's ingredients to the plan's grocery list, merging into rows that are already there. */
+async function addMealGroceries(client: any, planId: string, newIngredients: any[]): Promise<void> {
+  console.log(`[swap-meal] Processing ${newIngredients.length} new ingredients with dedup`);
+  if (newIngredients.length > 0) {
+    // Re-fetch what's left so we can merge into existing rows
+    const { data: remaining } = await client
+      .from("grocery_items")
+      .select("id, item_name, quantity")
+      .eq("plan_id", planId);
+
+    const remainingByKey = new Map<string, { id: string; item_name: string; quantity: string | null }>();
+    for (const row of remaining || []) {
+      const key = normalizeIngredientName(row.item_name);
+      if (key && !remainingByKey.has(key)) remainingByKey.set(key, row);
+    }
+
+    // Group incoming ingredients by normalized name first
+    const incomingByKey = new Map<string, { name: string; parts: string[] }>();
+    for (const ing of newIngredients) {
+      const key = normalizeIngredientName(ing.name);
+      if (!key) continue;
+      const part = ing.quantity ? `${ing.quantity}${ing.unit ? " " + ing.unit : ""}`.trim() : "";
+      const entry = incomingByKey.get(key);
+      if (entry) {
+        if (part) entry.parts.push(part);
+      } else {
+        incomingByKey.set(key, { name: ing.name, parts: part ? [part] : [] });
+      }
+    }
+
+    const toInsert: any[] = [];
+    for (const [key, group] of incomingByKey) {
+      const newQty = combineQuantities(group.parts);
+      const existing = remainingByKey.get(key);
+      if (existing) {
+        // Merge into existing row
+        const mergedQty = combineQuantities([existing.quantity || "", newQty].filter(Boolean));
+        await client
+          .from("grocery_items")
+          .update({ quantity: cleanGroceryQuantity(mergedQty || existing.quantity) || null, source: "swap" })
+          .eq("id", existing.id);
+      } else {
+        const row = sanitizeGroceryRow({
+          plan_id: planId,
+          item_name: group.name,
+          quantity: newQty || null,
+          category: categorizeIngredient(group.name),
+          is_checked: false,
+          is_staple: false,
+          source: "swap",
+        });
+        if (row) toInsert.push(row);
+      }
+    }
+
+    if (toInsert.length > 0) {
+      const { error: insertErr } = await client.from("grocery_items").insert(toInsert);
+      if (insertErr) console.error(`[swap-meal] Failed to insert groceries:`, insertErr.message);
+      else
+        console.log(
+          `[swap-meal] Inserted ${toInsert.length} new + merged ${incomingByKey.size - toInsert.length} existing`,
+        );
+    } else {
+      console.log(`[swap-meal] All ${incomingByKey.size} ingredients merged into existing grocery rows`);
+    }
+  }
+}
 
 function categorizeIngredient(name: string): string {
   const n = name.toLowerCase();

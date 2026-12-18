@@ -48,8 +48,15 @@ export function copyLeftoverSources<T extends LeftoverDay>(days: T[], keptDays: 
     if (day.meal_mode !== "leftovers") return day;
     const source = findLeftoverSource(day, all);
     if (!source) return day;
+    // A night named after a dinner that is not cooked this week takes its real source's name.
+    const named = /^\s*left[- ]?overs?\s+\S/i.test(day.meal_name ?? "");
+    const sourceName = baseName(source.meal_name);
+    const wanted = baseName(day.meal_name);
+    const refersToSource = !!wanted && (sourceName === wanted || sourceName.includes(wanted) || wanted.includes(sourceName));
+    const meal_name = named && sourceName && !refersToSource ? `Leftover ${(source.meal_name ?? "").trim()}` : day.meal_name;
     return {
       ...day,
+      meal_name,
       calories: source.calories ?? day.calories,
       protein_g: source.protein_g ?? day.protein_g,
       carbs_g: source.carbs_g ?? day.carbs_g,

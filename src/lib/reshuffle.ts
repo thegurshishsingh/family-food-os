@@ -1,4 +1,5 @@
 import { DAYS, type MealMode, type PlanDay } from "@/components/planner/types";
+import { planLeftoverFollow } from "../../supabase/functions/_shared/leftoverFollow";
 
 export type CheckInAction = "cooked_it" | "leftovers" | "ordered_in" | "ate_out" | "skipped";
 
@@ -46,6 +47,48 @@ export interface ReshufflePlan {
   updates: ReshuffleDayUpdate[];
   carriedMeal: CarriedMealDraft;
   summary: string;
+  /** Leftover nights left with nothing to reuse; each gets a dinner of its own. */
+  orphanedLeftoverDayIds?: string[];
+}
+
+/**
+ * Leftover nights that reused a dinner the reshuffle moved: they follow the dinner now cooked
+ * on that night (added to the plan's updates, so Undo restores them), or are reported as orphaned.
+ */
+function withLeftoverFollow(days: PlanDay[], plan: ReshufflePlan, protectedDays: number[]): ReshufflePlan {
+  const follow = planLeftoverFollow({
+    daysBefore: days,
+    changed: plan.updates.map((u) => ({ day_of_week: u.dayOfWeek, ...u.after })),
+    protectedDays,
+  });
+  if (follow.follow.length === 0 && follow.orphaned.length === 0) return plan;
+  const extra: ReshuffleDayUpdate[] = follow.follow.map(({ day, patch }) => {
+    const before = extractMealSnapshot(day);
+    return {
+      dayId: day.id,
+      dayOfWeek: day.day_of_week,
+      before,
+      after: {
+        ...before,
+        meal_name: patch.meal_name,
+        meal_description: patch.meal_description,
+        cuisine_type: patch.cuisine_type,
+        calories: patch.calories,
+        protein_g: patch.protein_g,
+        carbs_g: patch.carbs_g,
+        fat_g: patch.fat_g,
+        fiber_g: patch.fiber_g,
+        ingredients: patch.ingredients as PlanDay["ingredients"],
+        instructions: patch.instructions,
+      },
+    };
+  });
+  return {
+    ...plan,
+    updates: [...plan.updates, ...extra],
+    summary: [plan.summary, ...follow.follow.map((f) => f.notice)].join(" "),
+    orphanedLeftoverDayIds: follow.orphaned.map((d) => d.id),
+  };
 }
 
 const RESHUFFLE_ACTIONS = new Set<CheckInAction>(["ordered_in", "ate_out", "skipped"]);
@@ -147,6 +190,8 @@ export function computeReshuffle(
   days: PlanDay[],
   sourceDayId: string,
   action: CheckInAction,
+  /** Day indices that must never change: past days and logged dinners. */
+  protectedDays: number[] = [],
 ): ReshufflePlan | null {
   if (!RESHUFFLE_ACTIONS.has(action)) return null;
 
@@ -168,13 +213,13 @@ export function computeReshuffle(
   ];
 
   if (laterCookDays.length === 0) {
-    return {
+    return withLeftoverFollow(days, {
       movedMealName: sourceDay.meal_name,
       targetDayOfWeek: null,
       updates,
       carriedMeal: snapshotToCarried(sourceSnap),
       summary: `${sourceDay.meal_name} moves to next week, nothing wasted.`,
-    };
+    }, protectedDays);
   }
 
   // Shift source -> laterCookDays[0], laterCookDays[i-1] -> laterCookDays[i]
@@ -193,13 +238,13 @@ export function computeReshuffle(
   const firstTargetDow = laterCookDays[0].day_of_week;
   const targetDayName = DAYS[firstTargetDow];
 
-  return {
+  return withLeftoverFollow(days, {
     movedMealName: sourceDay.meal_name,
     targetDayOfWeek: firstTargetDow,
     updates,
     carriedMeal: snapshotToCarried(incoming),
     summary: `${sourceDay.meal_name} moves to ${targetDayName}, nothing wasted.`,
-  };
+  }, protectedDays);
 }
 
 export function applyReshuffleToDays(days: PlanDay[], plan: ReshufflePlan): PlanDay[] {
