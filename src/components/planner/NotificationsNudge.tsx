@@ -3,6 +3,9 @@ import { Bell, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { DEFAULT_DINNER_REMINDER_TIME, formatReminderTime } from "@/lib/reminderTimes";
 
 const STORAGE_KEY = "ffos.notifications-nudge.dismissed";
 
@@ -10,6 +13,28 @@ const NotificationsNudge = () => {
   const { status, busy, subscribe } = usePushNotifications();
   const { toast } = useToast();
   const [dismissed, setDismissed] = useState(true);
+  const { user } = useAuth();
+  // The time this family's dinner reminder goes out: their saved choice, else the default.
+  const [reminderTime, setReminderTime] = useState(DEFAULT_DINNER_REMINDER_TIME);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    supabase
+      .from("push_subscriptions")
+      .select("dinner_reveal_time")
+      .eq("user_id", user.id)
+      .order("dinner_reveal_time", { ascending: true })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active && data?.dinner_reveal_time) setReminderTime(data.dinner_reveal_time);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+  const reminderLabel = formatReminderTime(reminderTime);
 
   useEffect(() => {
     setDismissed(localStorage.getItem(STORAGE_KEY) === "1");
@@ -21,7 +46,7 @@ const NotificationsNudge = () => {
   const handleEnable = async () => {
     const ok = await subscribe();
     if (ok) {
-      toast({ title: "Notifications on", description: "We'll nudge you at 1 PM with tonight's dinner." });
+      toast({ title: "Notifications on", description: `We'll remind you at ${reminderLabel} with tonight's dinner.` });
       localStorage.setItem(STORAGE_KEY, "1");
       setDismissed(true);
     }
@@ -38,7 +63,7 @@ const NotificationsNudge = () => {
         <Bell className="w-4 h-4 text-primary" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-foreground">Want a 1 PM dinner ping?</p>
+        <p className="text-sm font-medium text-foreground">Want a {reminderLabel} dinner reminder?</p>
         <p className="text-xs text-muted-foreground mt-0.5">
           We'll quietly remind you what's for dinner — plus an evening check-in.
         </p>

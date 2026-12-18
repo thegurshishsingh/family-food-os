@@ -1,6 +1,6 @@
 // Cron-driven dispatcher: every 15 minutes, find subscriptions whose local time
-// just crossed their configured reminder slot (defaults: 4:30 pm Tonight reminder,
-// 8:00 pm streak saver, 9:00 am weekly plan), and trigger pushes via send-push.
+// just crossed their configured reminder slot (defaults: 3:30 pm Tonight reminder,
+// 7:30 pm streak saver, 9:00 am weekly plan), and trigger pushes via send-push.
 // Enforces: max 2 pushes/household/local day, quiet hours (9 am - 9 pm local),
 // plan-exists-for-today check, streak-saver conditions, and 5-day variant rotation.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -16,6 +16,8 @@ import {
   computeStreakSnapshot,
   isWithinAllowedHours,
   localHMW,
+  parseSlotTime,
+  slotJustPassed,
   resolvePushTimezone,
   shouldSendStreakSaver,
   type PushSlot,
@@ -65,16 +67,7 @@ const SLOTS: Record<Slot, SlotConfig> = {
   },
 };
 
-// Parse a Postgres `time` string like "13:00" or "19:30:00" into hour/minute.
-function parseTime(value: string | null | undefined, fallback: { hour: number; minute: number }): { hour: number; minute: number } {
-  if (!value) return fallback;
-  const m = /^(\d{1,2}):(\d{2})/.exec(value);
-  if (!m) return fallback;
-  const hour = parseInt(m[1], 10);
-  const minute = parseInt(m[2], 10);
-  if (Number.isNaN(hour) || Number.isNaN(minute)) return fallback;
-  return { hour, minute };
-}
+const parseTime = parseSlotTime;
 
 function localDateKeyForIso(iso: string, timezone: string): string {
   try {
@@ -93,19 +86,6 @@ function addDaysToDateKey(dateKey: string, delta: number): string {
   const d = new Date(dateKey + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + delta);
   return d.toISOString().slice(0, 10);
-}
-
-// True if the slot time falls inside [now - windowMin, now]
-function slotJustPassed(
-  local: { hour: number; minute: number },
-  slotHour: number,
-  slotMinute: number,
-  windowMin: number
-): boolean {
-  const localTotal = local.hour * 60 + local.minute;
-  const slotTotal = slotHour * 60 + slotMinute;
-  const diff = localTotal - slotTotal;
-  return diff >= 0 && diff < windowMin;
 }
 
 Deno.serve(async (req) => {

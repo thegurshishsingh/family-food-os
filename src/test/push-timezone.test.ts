@@ -21,11 +21,11 @@ describe("push timezone clock", () => {
     expect(getBrowserTimezone()).toBe("Asia/Kolkata");
   });
 
-  it("computes 4:30 pm and 8 pm in a non-US device zone", () => {
-    expect(DEFAULT_SLOT_TIMES.dinner_reveal).toEqual({ hour: 16, minute: 30 });
-    expect(DEFAULT_SLOT_TIMES.evening_checkin).toEqual({ hour: 20, minute: 0 });
-    expect(localHMW("Asia/Kolkata", new Date("2026-12-03T11:00:00Z"))).toMatchObject({ hour: 16, minute: 30, dateKey: "2026-12-03" });
-    expect(localHMW("Asia/Kolkata", new Date("2026-12-03T14:30:00Z"))).toMatchObject({ hour: 20, minute: 0 });
+  it("computes 3:30 pm and 7:30 pm in a non-US device zone", () => {
+    expect(DEFAULT_SLOT_TIMES.dinner_reveal).toEqual({ hour: 15, minute: 30 });
+    expect(DEFAULT_SLOT_TIMES.evening_checkin).toEqual({ hour: 19, minute: 30 });
+    expect(localHMW("Asia/Kolkata", new Date("2026-12-03T10:00:00Z"))).toMatchObject({ hour: 15, minute: 30, dateKey: "2026-12-03" });
+    expect(localHMW("Asia/Kolkata", new Date("2026-12-03T14:00:00Z"))).toMatchObject({ hour: 19, minute: 30 });
   });
 
   it("uses US Central quiet hours for legacy UTC in winter and summer", () => {

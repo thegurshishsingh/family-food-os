@@ -25,8 +25,8 @@ const DEFAULTS: Prefs = {
   enabled_dinner_reveal: true,
   enabled_evening_checkin: true,
   enabled_weekly_plan_ready: true,
-  dinner_reveal_time: "16:30",
-  evening_checkin_time: "20:00",
+  dinner_reveal_time: "15:30",
+  evening_checkin_time: "19:30",
   weekly_plan_ready_time: "09:00",
   weekly_plan_ready_days: [0],
 };
@@ -197,7 +197,7 @@ const NotificationsPage = () => {
             {/* Dinner reveal */}
             <ReminderRow
               title="Tonight reminder"
-              description="Default 4:30 pm. Shows tonight's dinner and prep time, with a backup one tap away."
+              description="Default 3:30 pm. Shows tonight's dinner and prep time, with a backup one tap away."
               enabled={prefs.enabled_dinner_reveal}
               onEnabledChange={(v) => update("enabled_dinner_reveal", v)}
               time={prefs.dinner_reveal_time}
@@ -208,7 +208,7 @@ const NotificationsPage = () => {
             {/* Evening check-in */}
             <ReminderRow
               title="Streak saver"
-              description="Default 8:00 pm. Sent only if tonight is not logged yet and you have a streak of 2 or more."
+              description="Default 7:30 pm. Sent only if tonight is not logged yet and you have a streak of 2 or more."
               enabled={prefs.enabled_evening_checkin}
               onEnabledChange={(v) => update("enabled_evening_checkin", v)}
               time={prefs.evening_checkin_time}

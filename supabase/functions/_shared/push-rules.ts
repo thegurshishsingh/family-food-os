@@ -37,10 +37,34 @@ export function localHMW(timezone: string, now: Date): {
 }
 
 export const DEFAULT_SLOT_TIMES: Record<PushSlot, { hour: number; minute: number }> = {
-  dinner_reveal: { hour: 16, minute: 30 },
-  evening_checkin: { hour: 20, minute: 0 },
+  dinner_reveal: { hour: 15, minute: 30 },
+  evening_checkin: { hour: 19, minute: 30 },
   weekly_plan_ready: { hour: 9, minute: 0 },
 };
+
+/** Parse a saved time such as "15:30" or "19:30:00"; anything unreadable uses the fallback. */
+export function parseSlotTime(
+  value: string | null | undefined,
+  fallback: { hour: number; minute: number },
+): { hour: number; minute: number } {
+  const m = /^(\d{1,2}):(\d{2})/.exec(value ?? "");
+  if (!m) return fallback;
+  const hour = parseInt(m[1], 10);
+  const minute = parseInt(m[2], 10);
+  if (hour > 23 || minute > 59) return fallback;
+  return { hour, minute };
+}
+
+/** True when the chosen local time fell inside the last `windowMin` minutes (the scheduler's interval). */
+export function slotJustPassed(
+  local: { hour: number; minute: number },
+  slotHour: number,
+  slotMinute: number,
+  windowMin: number,
+): boolean {
+  const diff = local.hour * 60 + local.minute - (slotHour * 60 + slotMinute);
+  return diff >= 0 && diff < windowMin;
+}
 
 export interface TonightPlan {
   mealName: string | null;

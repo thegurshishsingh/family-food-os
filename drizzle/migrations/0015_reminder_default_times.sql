@@ -1,0 +1,2 @@
+ALTER TABLE public.push_subscriptions ALTER COLUMN dinner_reveal_time SET DEFAULT '15:30:00'::time;
+ALTER TABLE public.push_subscriptions ALTER COLUMN evening_checkin_time SET DEFAULT '19:30:00'::time;

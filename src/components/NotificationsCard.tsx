@@ -18,6 +18,9 @@ import { useToast } from "@/hooks/use-toast";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { FamilyNotificationSettings } from "@/components/FamilyNotificationSettings";
+import { DEFAULT_DINNER_REMINDER_TIME, DEFAULT_EVENING_CHECKIN_TIME } from "@/lib/reminderTimes";
 
 type TestCategory = "test" | "dinner_reveal" | "evening_checkin" | "weekly_plan_ready";
 
@@ -44,7 +47,7 @@ const CATEGORY_OPTIONS: CategoryOption[] = [
   },
   {
     value: "dinner_reveal",
-    label: "4:30 pm tonight reminder",
+    label: "Tonight reminder",
     groupLabel: "Meal reminder",
     description: "Late-afternoon reminder with tonight's dinner and prep time. Respects the tonight reminder toggle.",
     title: "Tonight's dinner",
@@ -52,7 +55,7 @@ const CATEGORY_OPTIONS: CategoryOption[] = [
   },
   {
     value: "evening_checkin",
-    label: "8:00 pm streak saver",
+    label: "Streak saver",
     groupLabel: "Meal reminder",
     description: "Sent only when tonight is unlogged and your streak is 2 or more. Respects the streak saver toggle.",
     title: "Keep your streak going",
@@ -259,16 +262,18 @@ const FailureBreakdown = ({
 
 const NotificationsCard = () => {
   const { user } = useAuth();
-  const { status, busy, subscribe, unsubscribe, refresh, updatePreferences } =
+  const { status, busy, subscribe, unsubscribe, refresh, updatePreferences, sendTest } =
     usePushNotifications();
+  // The diagnostic tools further down are for admins; families get the short version.
+  const { isAdmin } = useIsAdmin();
   const { toast } = useToast();
 
   const [prefs, setPrefs] = useState({
     enabled_dinner_reveal: true,
     enabled_evening_checkin: true,
     enabled_weekly_plan_ready: true,
-    dinner_reveal_time: "16:30",
-    evening_checkin_time: "20:00",
+    dinner_reveal_time: DEFAULT_DINNER_REMINDER_TIME,
+    evening_checkin_time: DEFAULT_EVENING_CHECKIN_TIME,
     weekly_plan_ready_time: "09:00",
     weekly_plan_ready_days: [0] as number[], // 0=Sun … 6=Sat
   });
@@ -625,6 +630,34 @@ const NotificationsCard = () => {
     attemptTest(1);
   };
 
+  if (!isAdmin) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Bell className="w-5 h-5 text-primary" />
+            Notifications
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <FamilyNotificationSettings
+            status={status}
+            busy={busy}
+            dinnerTime={prefs.dinner_reveal_time}
+            eveningTime={prefs.evening_checkin_time}
+            eveningEnabled={prefs.enabled_evening_checkin}
+            onEnable={handleEnable}
+            onDisable={handleDisable}
+            onDinnerTimeChange={(value) => handleTimeChange("dinner_reveal_time", value)}
+            onEveningTimeChange={(value) => handleTimeChange("evening_checkin_time", value)}
+            onEveningEnabledChange={(value) => handleToggle("enabled_evening_checkin", value)}
+            onSendTest={sendTest}
+          />
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -651,8 +684,8 @@ const NotificationsCard = () => {
         {(status === "default" || status === "loading") && status !== "loading" && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Get a <strong>4:30 pm</strong> reminder with tonight's dinner and an{" "}
-              <strong>8:00 pm</strong> streak saver when you have an active streak. At most two
+              Get a <strong>3:30 pm</strong> reminder with tonight's dinner and a{" "}
+              <strong>7:30 pm</strong> streak saver when you have an active streak. At most two
               notifications a day, between 9 am and 9 pm.
             </p>
             <div className="flex flex-wrap items-center gap-2">
