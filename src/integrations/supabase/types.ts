@@ -39,6 +39,50 @@ export type Database = {
         }
         Relationships: []
       }
+      billing_customers: {
+        Row: {
+          created_at: string
+          environment: string
+          stripe_customer_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          environment: string
+          stripe_customer_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          environment?: string
+          stripe_customer_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      billing_email_claims: {
+        Row: {
+          created_at: string
+          idempotency_key: string
+          template_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          idempotency_key: string
+          template_name: string
+        }
+        Update: {
+          created_at?: string
+          idempotency_key?: string
+          template_name?: string
+        }
+        Relationships: []
+      }
       cached_recommendations: {
         Row: {
           created_at: string

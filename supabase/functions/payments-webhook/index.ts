@@ -12,7 +12,12 @@ import {
   subscriptionRowFromStripe,
 } from "../_shared/billing-rules.ts";
 import { sendTemplateEmail } from "../_shared/transactional-email-templates/send-email.ts";
-import { sendAndLogBillingEmail } from "../_shared/billing-email.ts";
+import {
+  claimFromInsert,
+  sendAndLogBillingEmail,
+  trialReminderEmailKey,
+  trialStartedEmailKey,
+} from "../_shared/billing-email.ts";
 
 let _supabase: ReturnType<typeof createClient> | null = null;
 function getSupabase() {
@@ -71,10 +76,17 @@ async function sendBillingEmail(
     {
       send: sendTemplateEmail,
       log: async (row) => await getSupabase().from("email_send_log").insert(row),
+      // billing_email_claims allows each key once, so simultaneous events send one email.
+      claim: claimFromInsert(async (row) => await getSupabase().from("billing_email_claims").insert(row)),
+      release: async (key) => {
+        const { error } = await getSupabase().from("billing_email_claims").delete().eq("idempotency_key", key);
+        if (error) throw new Error(error.message);
+      },
     },
     { templateName, recipientEmail: user.email, idempotencyKey, templateData },
   );
   if (outcome.status === "failed") console.error("Billing email failed", templateName, outcome.errorMessage);
+  else if (outcome.status === "duplicate") console.log("Billing email skipped", templateName, "already sent", idempotencyKey);
   else console.log("Billing email result", templateName, outcome.status);
 }
 
@@ -106,7 +118,7 @@ async function handleWebhook(req: Request, env: StripeEnv) {
         await sendBillingEmail(
           "billing-trial-started",
           synced.userId,
-          `trial-started-${subscription.id}`,
+          trialStartedEmailKey(subscription.id),
           trialEmailData(subscription, synced.priceId),
         );
       }
@@ -126,7 +138,7 @@ async function handleWebhook(req: Request, env: StripeEnv) {
           await sendBillingEmail(
             "billing-trial-started",
             synced.userId,
-            `trial-started-${subscription.id}`,
+            trialStartedEmailKey(subscription.id),
             trialEmailData(subscription, synced.priceId),
           );
         }
@@ -142,7 +154,7 @@ async function handleWebhook(req: Request, env: StripeEnv) {
         await sendBillingEmail(
           "billing-trial-reminder",
           synced.userId,
-          `trial-reminder-${subscription.id}-${subscription.trial_end}`,
+          trialReminderEmailKey(subscription.id),
           trialEmailData(subscription, synced.priceId),
         );
       }

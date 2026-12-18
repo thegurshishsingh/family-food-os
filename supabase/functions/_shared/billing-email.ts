@@ -6,7 +6,12 @@ export const BILLING_FROM_NAME = "Family Food OS";
 export const BILLING_REPLY_TO = "hello@familyfoodos.com";
 
 export type BillingEmailStatus = "sent" | "suppressed" | "failed";
-export type BillingEmailOutcome = { status: BillingEmailStatus; errorMessage: string | null };
+/** "duplicate": another webhook event already took this email, so nothing was sent or logged. */
+export type BillingEmailOutcome = { status: BillingEmailStatus | "duplicate"; errorMessage: string | null };
+
+/** One trial-started and one trial-reminder email per Stripe subscription, whichever event arrives. */
+export const trialStartedEmailKey = (subscriptionId: string) => `trial-started-${subscriptionId}`;
+export const trialReminderEmailKey = (subscriptionId: string) => `trial-reminder-${subscriptionId}`;
 
 type SendResult = { sent: true } | { sent: false; reason: string };
 export type BillingSendOptions = {
@@ -18,12 +23,31 @@ export type BillingSendOptions = {
 export type BillingEmailDeps = {
   send: (templateName: string, to: string, options: BillingSendOptions) => Promise<SendResult>;
   log: (row: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
+  /**
+   * Takes the email's key before sending. The database allows each key once, so when two events
+   * arrive together only one gets "claimed" and the other must skip.
+   */
+  claim?: (idempotencyKey: string, templateName: string) => Promise<"claimed" | "duplicate">;
+  /** Gives the key back after a failed send so a later event can try again. */
+  release?: (idempotencyKey: string) => Promise<void>;
 };
+
+/** Claim against a table whose primary key is the idempotency key: a unique violation means "already taken". */
+export function claimFromInsert(
+  insert: (row: { idempotency_key: string; template_name: string }) => Promise<{ error: { code?: string; message: string } | null }>,
+) {
+  return async (idempotencyKey: string, templateName: string): Promise<"claimed" | "duplicate"> => {
+    const { error } = await insert({ idempotency_key: idempotencyKey, template_name: templateName });
+    if (!error) return "claimed";
+    if (error.code === "23505") return "duplicate";
+    throw new Error(error.message);
+  };
+}
 
 export function billingEmailLogRow(
   templateName: string,
   recipientEmail: string,
-  outcome: BillingEmailOutcome,
+  outcome: { status: BillingEmailStatus; errorMessage: string | null },
   idempotencyKey: string,
 ) {
   return {
@@ -41,6 +65,17 @@ export async function sendAndLogBillingEmail(
   deps: BillingEmailDeps,
   args: { templateName: string; recipientEmail: string; idempotencyKey: string; templateData: Record<string, unknown> },
 ): Promise<BillingEmailOutcome> {
+  if (deps.claim) {
+    try {
+      if (await deps.claim(args.idempotencyKey, args.templateName) === "duplicate") {
+        return { status: "duplicate", errorMessage: null };
+      }
+    } catch (error) {
+      // The guard is unavailable: sending possibly twice is better than not sending at all.
+      console.error("Billing email claim failed", args.templateName, error);
+    }
+  }
+
   let outcome: BillingEmailOutcome;
   try {
     const result = await deps.send(args.templateName, args.recipientEmail, {
@@ -54,11 +89,16 @@ export async function sendAndLogBillingEmail(
       : { status: "sent", errorMessage: null };
   } catch (error) {
     outcome = { status: "failed", errorMessage: error instanceof Error ? error.message : String(error) };
+    try {
+      await deps.release?.(args.idempotencyKey);
+    } catch (releaseError) {
+      console.error("Billing email claim release failed", args.templateName, releaseError);
+    }
   }
 
   try {
     const { error } = await deps.log(
-      billingEmailLogRow(args.templateName, args.recipientEmail, outcome, args.idempotencyKey),
+      billingEmailLogRow(args.templateName, args.recipientEmail, outcome as { status: BillingEmailStatus; errorMessage: string | null }, args.idempotencyKey),
     );
     if (error) console.error("Billing email log write failed", args.templateName, error.message);
   } catch (error) {
