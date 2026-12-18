@@ -96,9 +96,10 @@ describe("repeat trials and double subscriptions", () => {
 
   it("promises 14 free days only to a first-time family", () => {
     expect(checkoutTermsLine("$7.99/month", 14)).toBe(
-      "14 days free, then $7.99/month. Cancel any time before then and you won't be charged.",
+      "14 days free, then $7.99/month plus tax. Cancel any time before then and you won't be charged.",
     );
-    expect(checkoutTermsLine("$7.99/month", 0)).not.toMatch(/14 days free/);
-    expect(checkoutTermsLine("$7.99/month", 0)).toMatch(/charged today/);
+    expect(checkoutTermsLine("$7.99/month", 0)).toBe(
+      "$7.99/month plus tax, charged today. Your free trial has already been used. Cancel any time.",
+    );
   });
 });

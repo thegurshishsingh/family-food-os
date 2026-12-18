@@ -131,6 +131,6 @@ export function cancellationNotice(
 // second free trial, so the copy must not say "14 days free" to them.
 export function checkoutTermsLine(priceLabel: string, trialDays: number): string {
   return trialDays > 0
-    ? `${trialDays} days free, then ${priceLabel}. Cancel any time before then and you won't be charged.`
-    : `${priceLabel}, charged today. Your free trial has already been used. Cancel any time.`;
+    ? `${trialDays} days free, then ${priceLabel} plus tax. Cancel any time before then and you won't be charged.`
+    : `${priceLabel} plus tax, charged today. Your free trial has already been used. Cancel any time.`;
 }

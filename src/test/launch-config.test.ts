@@ -13,8 +13,9 @@ import {
 } from "@/config/launch";
 
 describe("founding study launch configuration", () => {
-  it("keeps public signup closed before launch", () => {
-    expect(PUBLIC_SIGNUP_OPEN).toBe(false);
+  it("opens public signup for launch", () => {
+    expect(PUBLIC_SIGNUP_OPEN).toBe(true);
+    expect(SIGNUP_OPEN).toBe(true);
   });
 
   it("caps the founding group at 15 families", () => {
@@ -26,9 +27,9 @@ describe("founding study launch configuration", () => {
     expect(PUBLIC_LAUNCH_ISO_DATE).toBe("2026-12-18");
   });
 
-  it("routes the primary acquisition action to the study while closed", () => {
-    expect(PRIMARY_CTA_LABEL).toBe("Join the founding study");
-    expect(PRIMARY_CTA_HREF).toBe("/real-week-project#join");
+  it("routes the primary acquisition action to open sign-up", () => {
+    expect(PRIMARY_CTA_LABEL).toBe("Start your free trial");
+    expect(PRIMARY_CTA_HREF).toBe("/signup");
   });
 
   it("closed state: study label, study link, today's hero line and no pill", () => {
@@ -45,7 +46,7 @@ describe("founding study launch configuration", () => {
     expect(open.label).toBe("Start your free trial");
     expect(open.shortLabel).toBe("Start free");
     expect(open.href).toBe("/signup");
-    expect(open.heroPill).toBe("Now open · Founding rate $4.99/mo for families who join by Jan 31");
+    expect(open.heroPill).toBe("Now open · Founding rate $4.99/mo + tax for families who join by Jan 31");
     expect(open.heroLine).toBe("14 days free · 5-minute setup · Cancel before day 15 and pay nothing");
     expect(open.trustRow).toBe("14 days free · Add a card to start your trial · Cancel anytime");
   });
@@ -62,7 +63,6 @@ describe("founding study launch configuration", () => {
     ]) {
       expect(isSignupOpen(false, host)).toBe(false);
     }
-    expect(SIGNUP_OPEN).toBe(false);
   });
 
   it("Lovable preview addresses are open even with the flag false", () => {

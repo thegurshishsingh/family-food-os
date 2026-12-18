@@ -104,12 +104,12 @@ const TermsOfService = () => {
                 <li>
                   <strong>Automatic renewal and pricing:</strong> After the 14-day trial, your
                   subscription renews automatically at <strong>$7.99 a month</strong> or{" "}
-                  <strong>$59 a year</strong>, depending on the plan you choose.
+                  <strong>$59 a year</strong>, plus tax, depending on the plan you choose.
                 </li>
                 <li>
                   <strong>Founding-family rate:</strong> Families who join by January 31, 2027 lock
                   in a founding-family rate of <strong>$4.99 a month</strong> or{" "}
-                  <strong>$39 a year</strong>, kept for as long as the subscription stays active.
+                  <strong>$39 a year</strong>, plus tax, kept for as long as the subscription stays active.
                 </li>
                 <li>
                   <strong>Reminder before billing:</strong> We will send you a reminder before your

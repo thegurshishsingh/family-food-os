@@ -87,6 +87,7 @@ export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: Tr
                       {selected && <Check className="absolute right-3 top-3 h-4 w-4 text-primary" />}
                       <span className="block font-medium capitalize text-foreground">{price.interval}ly</span>
                       <span className="mt-1 block text-lg font-semibold text-foreground">{formatBillingPrice(price)}</span>
+                      <span className="block text-xs font-normal text-muted-foreground">+ tax</span>
                     </button>
                   );
                 })}
@@ -111,8 +112,8 @@ export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: Tr
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm text-muted-foreground">
                   {hasTrial
-                    ? `14 days free, then ${formatBillingPrice(checkoutPrice)}.`
-                    : `${formatBillingPrice(checkoutPrice)}, charged today.`}
+                    ? `14 days free, then ${formatBillingPrice(checkoutPrice)} plus tax.`
+                    : `${formatBillingPrice(checkoutPrice)} plus tax, charged today.`}
                 </p>
                 <Button variant="ghost" size="sm" onClick={() => setCheckoutPriceId(null)}>Back</Button>
               </div>

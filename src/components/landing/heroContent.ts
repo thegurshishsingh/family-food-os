@@ -40,7 +40,7 @@ function dollars(price: BillingPrice | undefined): string {
 export function heroOfferLine(open: boolean, now = new Date()): { lead: string | null; rest: string } {
   if (!open) return { lead: null, rest: launchCopy(false).heroLine };
   const monthly = availableBillingPrices(now).find((price) => price.interval === "month");
-  return { lead: "14 days free,", rest: ` then ${dollars(monthly)}/mo. Cancel anytime.` };
+  return { lead: "14 days free,", rest: ` then ${dollars(monthly)}/mo plus tax. Cancel anytime.` };
 }
 
 /** Final call-to-action line that keeps the founding offer on the page; null when it does not apply. */
@@ -48,7 +48,7 @@ export function foundingOfferLine(open: boolean, now = new Date()): string | nul
   if (!open || !isFoundingPricingAvailable(now)) return null;
   const monthly = BILLING_PRICES.find((price) => price.founding && price.interval === "month");
   const yearly = BILLING_PRICES.find((price) => price.founding && price.interval === "year");
-  return `Founding families: ${dollars(monthly)}/mo or ${dollars(yearly)}/yr when you join by Jan 31.`;
+  return `Founding families: ${dollars(monthly)}/mo or ${dollars(yearly)}/yr plus tax when you join by Jan 31.`;
 }
 
 /** "Dec 14–20" for the Monday–Sunday week that contains `now` in America/Chicago. */

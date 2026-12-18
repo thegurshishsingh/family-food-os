@@ -27,6 +27,11 @@ describe("homepage FAQs", () => {
     expect(FAQS[2].answer).toBe("Swap any dinner for something quicker and your grocery list updates to match. If you end up ordering in or skipping a night you planned to cook, say so in that night's check-in and that dinner moves to your next cook night, or to next week if none is left, so the food you bought doesn't go to waste.");
   });
 
+  it("the pricing answer includes tax with standard and founding rates", () => {
+    expect(FAQS[8].answer).toContain("$7.99 a month or $59 a year, plus tax");
+    expect(FAQS[8].answer).toContain("$4.99 a month or $39 a year, plus tax");
+  });
+
   it("the information answer says data is never sold and links to the privacy policy", () => {
     const faq = FAQS[9];
     expect(faq.answer).toBe("To plan your family's dinners, build your grocery list, and send the reminders and emails you choose. Your family's data is never sold.");

@@ -75,6 +75,12 @@ describe("cancelling a subscription", () => {
     expect(webhook).toMatch(/!shouldSendTrialReminder\(subscription\)[\s\S]*?"billing-trial-reminder"/);
   });
 
+  it("trial emails include tax with the price after the trial", () => {
+    const templates = readFileSync("supabase/functions/_shared/transactional-email-templates/billing.tsx", "utf8");
+    expect(templates).toContain("subscription costs <strong>{priceAfterTrial} plus tax</strong>");
+    expect(templates).toContain("card will be charged <strong>{priceAfterTrial} plus tax</strong>");
+  });
+
   it("when Stripe ends the subscription, status is canceled and access stops", () => {
     const row = subscriptionRowFromStripe(stripeSub({ status: "canceled", cancel_at: TRIAL_END }), "sandbox", null, now)!;
     expect(row.status).toBe("canceled");

@@ -18,7 +18,7 @@ const TrialStartedEmail = ({ planName, trialEndDate, priceAfterTrial, manageUrl 
       <Container style={container}>
         <Text style={heading}>Your 14-day free trial has started</Text>
         <Text style={text}>You chose <strong>{planName}</strong>. Your card will not be charged during the trial.</Text>
-        <Text style={text}>Your trial ends on <strong>{trialEndDate}</strong>. After that, your subscription costs <strong>{priceAfterTrial}</strong> unless you cancel first.</Text>
+        <Text style={text}>Your trial ends on <strong>{trialEndDate}</strong>. After that, your subscription costs <strong>{priceAfterTrial} plus tax</strong> unless you cancel first.</Text>
         <Text style={text}>You can cancel or change your plan any time before then from Manage billing.</Text>
         <Button href={manageUrl} style={button}>Manage billing</Button>
       </Container>
@@ -33,7 +33,7 @@ const TrialReminderEmail = ({ planName, trialEndDate, priceAfterTrial, manageUrl
     <Body style={main}>
       <Container style={container}>
         <Text style={heading}>Your first charge is three days away</Text>
-        <Text style={text}>Your {planName} trial ends on <strong>{trialEndDate}</strong>. Unless you cancel before then, your card will be charged <strong>{priceAfterTrial}</strong>.</Text>
+        <Text style={text}>Your {planName} trial ends on <strong>{trialEndDate}</strong>. Unless you cancel before then, your card will be charged <strong>{priceAfterTrial} plus tax</strong>.</Text>
         <Text style={text}>To cancel, change plans, or update your card, open Manage billing.</Text>
         <Button href={manageUrl} style={button}>Manage billing</Button>
       </Container>

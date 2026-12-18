@@ -11,7 +11,7 @@ describe("Study channel links", () => {
     ["x", "x", "social"], ["rd", "reddit", "community"], ["tx", "direct_message", "personal"],
     ["em", "email", "personal"], ["qr", "flyer", "print"], ["ig", "instagram", "social"],
   ])("maps %s to its requested channel", (code, source, medium) => {
-    const target = new URL(studyChannelTarget(code, "bedford-moms"), "https://www.familyfoodos.com");
+    const target = new URL(studyChannelTarget(code, "bedford-moms", false), "https://www.familyfoodos.com");
     expect(target.pathname).toBe("/real-week-project");
     expect(Object.fromEntries(target.searchParams)).toEqual({ utm_source: source, utm_medium: medium, utm_campaign: "founding_study", utm_content: "bedford-moms" });
   });

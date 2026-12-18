@@ -1,4 +1,4 @@
-export const PUBLIC_SIGNUP_OPEN = false;
+export const PUBLIC_SIGNUP_OPEN = true;
 
 export const STUDY_CAPACITY = 15;
 export const PUBLIC_LAUNCH_DATE = "December 18";
@@ -15,7 +15,7 @@ export function launchCopy(open: boolean) {
         label: "Start your free trial",
         shortLabel: "Start free",
         href: "/signup",
-        heroPill: "Now open · Founding rate $4.99/mo for families who join by Jan 31" as string | null,
+        heroPill: "Now open · Founding rate $4.99/mo + tax for families who join by Jan 31" as string | null,
         heroLine: "14 days free · 5-minute setup · Cancel before day 15 and pay nothing",
         trustRow: "14 days free · Add a card to start your trial · Cancel anytime",
       }
