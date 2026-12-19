@@ -372,6 +372,118 @@ export type Database = {
         }
         Relationships: []
       }
+      gift_purchases: {
+        Row: {
+          amount_cents: number
+          buyer_email: string | null
+          buyer_emailed_at: string | null
+          buyer_name: string
+          code: string | null
+          created_at: string
+          deliver_at: string
+          environment: string
+          id: string
+          message: string | null
+          months: number
+          package_id: string
+          recipient_email: string
+          recipient_emailed_at: string | null
+          recipient_name: string
+          redeemed_at: string | null
+          redeemed_by: string | null
+          status: string
+          stripe_checkout_session_id: string | null
+          stripe_payment_intent_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          buyer_email?: string | null
+          buyer_emailed_at?: string | null
+          buyer_name: string
+          code?: string | null
+          created_at?: string
+          deliver_at: string
+          environment: string
+          id?: string
+          message?: string | null
+          months: number
+          package_id: string
+          recipient_email: string
+          recipient_emailed_at?: string | null
+          recipient_name: string
+          redeemed_at?: string | null
+          redeemed_by?: string | null
+          status?: string
+          stripe_checkout_session_id?: string | null
+          stripe_payment_intent_id?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          buyer_email?: string | null
+          buyer_emailed_at?: string | null
+          buyer_name?: string
+          code?: string | null
+          created_at?: string
+          deliver_at?: string
+          environment?: string
+          id?: string
+          message?: string | null
+          months?: number
+          package_id?: string
+          recipient_email?: string
+          recipient_emailed_at?: string | null
+          recipient_name?: string
+          redeemed_at?: string | null
+          redeemed_by?: string | null
+          status?: string
+          stripe_checkout_session_id?: string | null
+          stripe_payment_intent_id?: string | null
+        }
+        Relationships: []
+      }
+      gift_redemptions: {
+        Row: {
+          access_ends_at: string
+          access_starts_at: string
+          created_at: string
+          ending_reminder_sent_at: string | null
+          environment: string
+          gift_id: string
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_ends_at: string
+          access_starts_at: string
+          created_at?: string
+          ending_reminder_sent_at?: string | null
+          environment: string
+          gift_id: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          access_ends_at?: string
+          access_starts_at?: string
+          created_at?: string
+          ending_reminder_sent_at?: string | null
+          environment?: string
+          gift_id?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_redemptions_gift_id_fkey"
+            columns: ["gift_id"]
+            isOneToOne: true
+            referencedRelation: "gift_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       grocery_items: {
         Row: {
           category: string
@@ -1219,6 +1331,10 @@ export type Database = {
       }
     }
     Functions: {
+      claim_gift_redemption: {
+        Args: { p_code: string; p_environment: string; p_user_id: string }
+        Returns: Json
+      }
       claim_scheduled_push: {
         Args: {
           p_local_date: string
@@ -1258,6 +1374,13 @@ export type Database = {
           name: string
           status: string
           user_id: string
+        }[]
+      }
+      get_my_gift_access: {
+        Args: { check_env: string }
+        Returns: {
+          access_ends_at: string
+          from_name: string
         }[]
       }
       get_study_signup_status: {
