@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { StripeEmbeddedCheckout } from "@/components/StripeEmbeddedCheckout";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { GiftTicket } from "@/components/gift/GiftTicket";
+import LandingHeader from "@/components/landing/LandingHeader";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
 import {
   DEFAULT_GIFT_PACKAGE_ID,
@@ -33,6 +34,8 @@ const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:o
 const INPUT = "h-[52px] rounded-[10px] border border-[#B9B09E] bg-white px-3.5 text-[17px] font-normal text-[#1E2A23] focus:outline focus:outline-[3px] focus:outline-offset-1 focus:outline-[#C8A96A]";
 const LABEL = "flex flex-col gap-1.5 text-[15px] font-semibold";
 const H2 = "m-0 text-[30px] font-semibold leading-[1.08] tracking-[-0.015em] md:text-[44px]";
+// Set this to a real family photo URL later; until then the live gift ticket fills the hero.
+const GIFT_HERO_PHOTO: string | null = null;
 
 const BENEFITS = [
   { title: "A plan built around their real week", body: "Cook nights, planned leftovers, takeout and nights out, fitted to the evenings they actually have." },
@@ -70,8 +73,9 @@ const shortDate = (date: string) =>
 function GiftSuccess() {
   const summary = giftSummary.read();
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#2F4F3E] px-5 py-16 text-center text-[#F5EFE2]">
-      <img src="/apple-touch-icon.png" alt="" className="h-12 w-12 rounded-xl object-cover" />
+    <>
+      <LandingHeader />
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#2F4F3E] px-5 py-24 text-center text-[#F5EFE2]">
       <h1 className="mt-6 text-[36px] font-semibold leading-[1.1] text-[#FBF7EE] md:text-[46px]" style={serif}>Your gift is on its way</h1>
       <p className="mt-4 max-w-[520px] text-lg leading-relaxed text-[#F5EFE2]/85">
         {summary
@@ -83,7 +87,8 @@ function GiftSuccess() {
       </p>
       <Link to="/gift" className={`mt-8 inline-flex h-[58px] items-center rounded-xl bg-[#FBF7EE] px-8 text-[17px] font-bold text-[#223A2D] no-underline ${FOCUS}`}>Give another gift</Link>
       <Link to="/" className={`mt-4 text-[15px] text-[#F5EFE2] underline underline-offset-4 ${FOCUS}`}>Back to Family Food OS</Link>
-    </main>
+      </main>
+    </>
   );
 }
 
@@ -190,16 +195,9 @@ const Gift = () => {
 
   return (
     <div className="bg-[#F4EFE5] pb-[92px] text-[#1E2A23] md:pb-0">
+      <LandingHeader />
       <PaymentTestModeBanner />
-      <section className="bg-[#2F4F3E] px-5 pb-8 pt-3.5 text-[#F5EFE2] md:px-10 md:pb-[88px] md:pt-[22px]">
-        <nav aria-label="Main" className="mx-auto flex max-w-[1200px] items-center gap-8">
-          <Link to="/" className={`flex flex-1 items-center gap-2.5 text-lg font-semibold text-[#F5EFE2] no-underline md:text-xl ${FOCUS}`} style={serif}>
-            <img src="/apple-touch-icon.png" alt="" className="h-[30px] w-[30px] rounded-lg object-cover md:h-[34px] md:w-[34px]" />Family Food OS
-          </Link>
-          <a href="#what" className={`hidden text-[15px] text-[#F5EFE2] no-underline md:inline ${FOCUS}`}>What they get</a>
-          <a href="#faq" className={`hidden text-[15px] text-[#F5EFE2] no-underline md:inline ${FOCUS}`}>Questions</a>
-          <Link to="/login" className={`py-3 text-[15px] text-[#F5EFE2] no-underline ${FOCUS}`}>Log in</Link>
-        </nav>
+      <section className="bg-[#2F4F3E] px-5 pb-8 pt-[104px] text-[#F5EFE2] md:px-10 md:pb-[88px] md:pt-[126px]">
 
         <div className="mx-auto mt-6 flex max-w-[1200px] flex-wrap items-center gap-14 md:mt-10">
           <div className="min-w-0 flex-[1.45_1_560px]">
@@ -216,13 +214,25 @@ const Gift = () => {
             </div>
           </div>
           <div className="hidden min-w-0 flex-[1_1_380px] md:block">
-            <div data-picture-slot aria-hidden="true" className="aspect-[4/5] w-full rounded-[26px] bg-[#3C5E4C]" />
+            {GIFT_HERO_PHOTO ? (
+              <img src={GIFT_HERO_PHOTO} alt="A family making dinner together" className="aspect-[4/5] w-full rounded-[26px] object-cover" />
+            ) : (
+              <div className="mx-auto w-full max-w-[480px] rotate-[1.5deg]">
+                <GiftTicket toName={toName.trim()} fromName={fromName} message={message} closing={closing} months={pkg.months} sealTop={when.top} sealBottom={when.bottom} code="FFOS-XXXX-XXXX" notch="#2F4F3E" />
+              </div>
+            )}
           </div>
         </div>
       </section>
 
       <div className="px-5 pt-5 md:hidden">
-        <div data-picture-slot aria-hidden="true" className="aspect-[4/3] w-full rounded-[22px] bg-[#3C5E4C]" />
+        {GIFT_HERO_PHOTO ? (
+          <img src={GIFT_HERO_PHOTO} alt="A family making dinner together" className="aspect-[4/3] w-full rounded-[22px] object-cover" />
+        ) : (
+          <div className="mx-auto w-full max-w-[480px] rotate-[1.5deg]">
+            <GiftTicket toName={toName.trim()} fromName={fromName} message={message} closing={closing} months={pkg.months} sealTop={when.top} sealBottom={when.bottom} code="FFOS-XXXX-XXXX" />
+          </div>
+        )}
       </div>
       <section className="px-5 pt-9 md:hidden">
         <p className="mb-2.5 text-[15px] font-semibold">Who's it for?</p>

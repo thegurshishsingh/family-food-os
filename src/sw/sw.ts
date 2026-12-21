@@ -1,22 +1,37 @@
 /// <reference lib="webworker" />
 import { precacheAndRoute } from "workbox-precaching";
 import { registerRoute, NavigationRoute } from "workbox-routing";
-import { CacheFirst } from "workbox-strategies";
+import { CacheFirst, NetworkFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
+import type { RouteHandlerCallbackOptions } from "workbox-core/types";
 
 declare const self: ServiceWorkerGlobalScope;
 
-// Precache injected by Workbox at build time
-precacheAndRoute(self.__WB_MANIFEST);
+// Keep hashed assets cache-first, but never let a precached HTML shell win over the network.
+const assetManifest = self.__WB_MANIFEST.filter((entry) => {
+  const url = typeof entry === "string" ? entry : entry.url;
+  return !url.endsWith(".html");
+});
+precacheAndRoute(assetManifest);
 
 // Network-first navigation handler with offline fallback.
 // Previously this served the offline shell on EVERY navigation, which made
 // the app appear offline even when online (e.g. after sign-in redirect).
 const offlineUrl = "/offline.html";
-const navigationHandler = async ({ request }: { request: Request }) => {
+const navigationStrategy = new NetworkFirst({
+  cacheName: "app-shell",
+  plugins: [
+    {
+      // Every successful page navigation refreshes one shell copy for offline use.
+      cacheKeyWillBeUsed: async () => new URL("index.html", self.registration.scope).toString(),
+      cacheWillUpdate: async ({ response }) => response.status === 200 ? response : null,
+    },
+  ],
+});
+const navigationHandler = async (options: RouteHandlerCallbackOptions) => {
   try {
-    return await fetch(request);
+    return await navigationStrategy.handle(options);
   } catch {
     try {
       const cache = await caches.open("offline-fallback");
@@ -233,10 +248,8 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
-// NOTE: Do NOT call self.skipWaiting() unconditionally here. With the
-// "prompt" update flow, the new SW must stay in the "waiting" state so
-// `useRegisterSW` can surface the `needRefresh` toast. The user clicking
-// "Update" then posts SKIP_WAITING (handled above) to activate it.
+// Browser tabs request SKIP_WAITING at a safe moment; installed-app users keep
+// the existing Update banner on product routes (see UpdatePrompt.tsx).
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });

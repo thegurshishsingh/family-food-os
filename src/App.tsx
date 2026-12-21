@@ -106,10 +106,10 @@ const App = () => (
         <Toaster />
         <Sonner />
         <InstallPrompt />
-        <UpdatePrompt />
         <PendingSyncIndicator />
         <BrowserRouter>
           <AppRoutes />
+          <UpdatePrompt />
         </BrowserRouter>
       </TooltipProvider>
     </AuthProvider>

@@ -1,4 +1,5 @@
 import { giftPackageByMonths } from "@/lib/gifts";
+import Logo from "@/components/Logo";
 
 interface GiftTicketProps {
   toName: string;
@@ -31,7 +32,7 @@ export function GiftTicket({ toName, fromName, message = "", closing = "Merry Ch
     >
       <div className="relative flex items-center gap-2.5 overflow-hidden rounded-t-[18px] bg-[#223A2D] px-[22px] py-[15px] text-[#F5EFE2]">
         <div aria-hidden="true" className="absolute inset-0 opacity-10" style={{ backgroundImage: "repeating-linear-gradient(135deg, #C8A96A 0 1px, transparent 1px 14px)" }} />
-        <img src="/apple-touch-icon.png" alt="" className="relative h-7 w-7 rounded-[7px] object-cover" />
+        <Logo size="sm" showText={false} className="relative shrink-0" />
         <span className="relative flex-1 text-base font-semibold" style={{ fontFamily: serif }}>Family Food OS</span>
         <svg aria-hidden="true" viewBox="0 0 24 24" className="relative h-5 w-5" fill="none" stroke="#C8A96A" strokeWidth="1.4" strokeLinecap="round"><path d="M12 21V4" /><path d="M12 8l-4-3M12 8l4-3M12 12.5l-5-3.5M12 12.5l5-3.5M12 17l-6-4M12 17l6-4" /></svg>
       </div>

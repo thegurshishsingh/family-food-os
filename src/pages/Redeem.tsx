@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { GiftTicket } from "@/components/gift/GiftTicket";
+import Logo from "@/components/Logo";
 import { GIFT_NOT_REDEEMABLE_MESSAGE, normalizeGiftCode, pendingGiftCode } from "@/lib/gifts";
 
 const serif = { fontFamily: "Fraunces, serif" };
@@ -89,8 +90,8 @@ const Redeem = () => {
     <main className="relative min-h-screen overflow-hidden bg-[#2F4F3E] px-4 py-5 text-[#1f1f1f]">
       <div aria-hidden="true" className="absolute -left-[40%] top-[40%] h-80 w-[440px] rounded-full bg-[#4A6E58]/75 blur-[60px]" />
       <div className="relative mx-auto max-w-[440px]">
-        <Link to="/" className={`flex items-center justify-center gap-2.5 text-lg font-semibold text-[#FBF7EE] no-underline ${FOCUS}`} style={serif}>
-          <img src="/apple-touch-icon.png" alt="" className="h-8 w-8 rounded-[9px] object-cover" />Family Food OS
+        <Link to="/" aria-label="Family Food OS" className={`flex items-center justify-center gap-2.5 text-lg font-semibold text-[#FBF7EE] no-underline ${FOCUS}`} style={serif}>
+          <Logo size="sm" showText={false} />Family Food OS
         </Link>
 
         {gift ? (

@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => ({
       // Disable the auto-injected <script> registration so only our React
       // hook (`useRegisterSW` in UpdatePrompt) registers the SW. Otherwise
       // two registrations race and `needRefresh` never fires reliably.
-      injectRegister: false,
+      injectRegister: null,
       devOptions: {
         enabled: false,
       },
