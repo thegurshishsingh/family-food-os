@@ -22,6 +22,7 @@ interface LandingHeaderProps {
 const NAV_LINKS = [
   { label: "How it works", href: "/#how-it-works" },
   { label: "Guides", to: "/guides" },
+  { label: "Gift", to: "/gift" },
   { label: "FAQ", href: "/#faq" },
 ];
 

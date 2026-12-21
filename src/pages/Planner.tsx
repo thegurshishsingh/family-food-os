@@ -881,7 +881,7 @@ const Planner = () => {
           </div>
         )}
 
-        {billing.subscription?.status === "trialing" && billing.trialDaysLeft > 0 && (
+        {!billing.gift && billing.subscription?.status === "trialing" && billing.trialDaysLeft > 0 && (
           <p className="mb-4 text-sm text-muted-foreground">
             {billing.trialDaysLeft} days left in your free trial
           </p>
@@ -1263,7 +1263,7 @@ const Planner = () => {
         </AlertDialogContent>
       </AlertDialog>
 
-      <TrialPickerDialog open={trialPickerOpen} onOpenChange={setTrialPickerOpen} subscriptionStatus={billing.subscription?.status} />
+      <TrialPickerDialog open={trialPickerOpen} onOpenChange={setTrialPickerOpen} subscriptionStatus={billing.subscription?.status} giftEndsAt={billing.gift?.endsAt} />
 
       {household && (
         <RetroCheckInDialog

@@ -11,6 +11,8 @@ import {
   shouldSendTrialReminder,
   subscriptionRowFromStripe,
 } from "../_shared/billing-rules.ts";
+import { type GiftRow, generateGiftCode, handleGiftPaid, isPaidGiftSession } from "../_shared/gifts.ts";
+import { GIFT_COLUMNS, giftEmailDeps } from "../_shared/gift-store.ts";
 import { sendTemplateEmail } from "../_shared/transactional-email-templates/send-email.ts";
 import {
   claimFromInsert,
@@ -107,6 +109,29 @@ function invoiceSubscriptionId(invoice: any): string | null {
   return typeof direct === "string" ? direct : direct?.id ?? null;
 }
 
+function giftPaidDeps(env: StripeEnv) {
+  const supabase = getSupabase();
+  return {
+    ...giftEmailDeps(supabase),
+    newCode: () => generateGiftCode((count) => crypto.getRandomValues(new Uint8Array(count))),
+    markPaid: async (giftId: string, fields: Record<string, unknown>) => {
+      const { data, error } = await supabase.from("gift_purchases")
+        .update({ ...fields, status: "paid" })
+        .eq("id", giftId).eq("environment", env).eq("status", "pending")
+        .select(GIFT_COLUMNS).maybeSingle();
+      if (error?.code === "23505") return "code_taken" as const;
+      if (error) throw new Error(error.message);
+      return data as GiftRow | null;
+    },
+    load: async (giftId: string) => {
+      const { data, error } = await supabase.from("gift_purchases")
+        .select(GIFT_COLUMNS).eq("id", giftId).eq("environment", env).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data as GiftRow | null;
+    },
+  };
+}
+
 async function handleWebhook(req: Request, env: StripeEnv) {
   const event = await verifyWebhook(req, env);
 
@@ -130,6 +155,10 @@ async function handleWebhook(req: Request, env: StripeEnv) {
       break;
     case "checkout.session.completed": {
       const session = event.data.object;
+      if (isPaidGiftSession(session)) {
+        await handleGiftPaid(giftPaidDeps(env), session);
+        break;
+      }
       if (session.payment_status !== "unpaid" && session.subscription) {
         const stripe = createStripeClient(env);
         const subscription = await stripe.subscriptions.retrieve(session.subscription);

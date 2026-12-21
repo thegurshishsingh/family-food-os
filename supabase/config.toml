@@ -21,3 +21,12 @@ project_id = "khotrjtyyrtyuvlzlzrd"
     verify_jwt = false
   [functions.payments-webhook]
     verify_jwt = false
+
+  [functions.create-gift-checkout]
+    verify_jwt = false
+  [functions.gift-lookup]
+    verify_jwt = false
+  [functions.redeem-gift]
+    verify_jwt = false
+  [functions.dispatch-gift-emails]
+    verify_jwt = false

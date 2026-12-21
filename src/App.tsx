@@ -5,7 +5,7 @@ import UpdatePrompt from "@/components/UpdatePrompt";
 import PendingSyncIndicator from "@/components/PendingSyncIndicator";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import { captureFirstTouch } from "@/lib/study-attribution";
 import StudyChannelRedirect from "./pages/StudyChannelRedirect";
@@ -36,6 +36,9 @@ import TermsOfService from "./pages/TermsOfService";
 import Unsubscribe from "./pages/Unsubscribe";
 import Switching from "./pages/Switching";
 import NotFound from "./pages/NotFound";
+import Gift from "./pages/Gift";
+import Redeem from "./pages/Redeem";
+import { pendingGiftCode, pendingGiftRedirect } from "@/lib/gifts";
 
 import { usePushOpenTracker } from "@/hooks/usePushOpenTracker";
 import { usePushTimezoneSync } from "@/hooks/usePushTimezoneSync";
@@ -53,9 +56,17 @@ const AppRoutes = () => {
   useEffect(() => {
     if (user) void recordAccountCreated(user);
   }, [user?.id]);
+  // Someone who created an account or logged in to redeem a gift lands back on the gift.
+  const navigate = useNavigate();
+  useEffect(() => {
+    const target = pendingGiftRedirect({ signedIn: !!user, pendingCode: pendingGiftCode.get(), pathname: location.pathname });
+    if (target) navigate(target, { replace: true });
+  }, [user?.id, location.pathname, navigate]);
   return (
     <Routes>
       <Route path="/" element={<Index />} />
+      <Route path="/gift" element={<Gift />} />
+      <Route path="/redeem" element={<Redeem />} />
       <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
       <Route path="/guides" element={<Guides />} />
       <Route path="/guides/the-dinner-pattern-report" element={<DinnerPatternReport />} />

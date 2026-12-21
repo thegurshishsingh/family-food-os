@@ -55,6 +55,8 @@ export interface BillingAccessInput {
   isAdmin?: boolean;
   status?: string | null;
   pastDueSince?: string | Date | null;
+  /** When the family's redeemed gift ends, if they have one. */
+  giftEndsAt?: string | Date | null;
   now?: Date;
 }
 
@@ -69,9 +71,15 @@ export function getBillingAccess({
   isAdmin = false,
   status = null,
   pastDueSince = null,
+  giftEndsAt = null,
   now = new Date(),
 }: BillingAccessInput): BillingAccess {
   if (isStudyFamily || isAdmin) {
+    return { allowed: true, showPastDueBanner: false, requiresTrial: false };
+  }
+
+  // A gift that has not ended is full access: no trial, no paywall, no card.
+  if (isGiftActive(giftEndsAt, now)) {
     return { allowed: true, showPastDueBanner: false, requiresTrial: false };
   }
 
@@ -90,6 +98,18 @@ export function getBillingAccess({
     requiresTrial: !withinPastDueGrace,
   };
 }
+
+export function isGiftActive(giftEndsAt: string | Date | null | undefined, now = new Date()): boolean {
+  const end = giftEndsAt ? new Date(giftEndsAt).getTime() : Number.NaN;
+  return Number.isFinite(end) && end > now.getTime();
+}
+
+/** What Settings > Billing says while a gift is running. */
+export function giftBillingLine(fromName: string, endDate: string): string {
+  return `Gift from ${fromName} · full access until ${endDate}. No card on file — nothing will be charged.`;
+}
+
+export { giftDeferredTrialEnd } from "../../supabase/functions/_shared/gifts";
 
 export function trialDaysLeft(trialEnd: string | null | undefined, now = new Date()): number {
   if (!trialEnd) return 0;

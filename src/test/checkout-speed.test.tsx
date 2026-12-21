@@ -29,7 +29,7 @@ vi.mock("@/integrations/supabase/client", () => {
     });
     return chain;
   };
-  return { supabase: { from: query } };
+  return { supabase: { from: query, rpc: async () => ({ data: [], error: null }) } };
 });
 vi.mock("@/lib/checkoutSession", async (original) => ({
   ...(await original<typeof import("@/lib/checkoutSession")>()),

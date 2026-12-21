@@ -216,3 +216,8 @@
     padding-right: env(safe-area-inset-right);
   }
 }
+
+/* Gift ticket: settles into place once, and stays still for people who prefer no motion. */
+@keyframes ffosTicketIn { from { transform: translateY(16px) rotate(-1.2deg); } }
+.ffos-ticket { animation: ffosTicketIn .9s cubic-bezier(.22, 1, .36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .ffos-ticket { animation: none; } }

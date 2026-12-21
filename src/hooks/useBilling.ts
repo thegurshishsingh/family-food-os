@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { getBillingAccess, trialDaysLeft } from "@/lib/billing";
+import { getBillingAccess, isGiftActive, trialDaysLeft } from "@/lib/billing";
 import { getStripe, getStripeEnvironment } from "@/lib/stripe";
 import { fetchIsCurrentUserAdmin } from "@/lib/currentUserAdmin";
 import { refreshUntilSubscribed } from "@/lib/billingRefresh";
@@ -17,7 +17,7 @@ export function useBilling() {
     queryFn: async () => {
       if (!user) throw new Error("Sign in required");
       // Own rows only: the profile, the role rows and the subscription are each readable by their owner.
-      const [profileResult, isAdmin, subscriptionResult] = await Promise.all([
+      const [profileResult, isAdmin, subscriptionResult, giftResult] = await Promise.all([
         supabase.from("profiles").select("is_study_family").eq("user_id", user.id).maybeSingle(),
         fetchIsCurrentUserAdmin(user.id),
         supabase.from("subscriptions")
@@ -27,13 +27,18 @@ export function useBilling() {
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
+        // The caller's own gift only: who it is from and when it ends.
+        supabase.rpc("get_my_gift_access", { check_env: environment }),
       ]);
       if (profileResult.error) throw profileResult.error;
+      if (giftResult.error) throw giftResult.error;
+      const giftRow = giftResult.data?.[0];
       if (subscriptionResult.error) throw subscriptionResult.error;
       return {
         isStudyFamily: profileResult.data?.is_study_family ?? false,
         isAdmin,
         subscription: subscriptionResult.data,
+        gift: giftRow ? { fromName: giftRow.from_name, endsAt: giftRow.access_ends_at } : null,
       };
     },
   });
@@ -41,7 +46,10 @@ export function useBilling() {
   const isStudyFamily = query.data?.isStudyFamily ?? false;
   const isAdmin = query.data?.isAdmin ?? false;
   const subscription = query.data?.subscription ?? null;
+  const storedGift = query.data?.gift ?? null;
+  const gift = storedGift && isGiftActive(storedGift.endsAt) ? storedGift : null;
   const access = getBillingAccess({
+    giftEndsAt: gift?.endsAt,
     isStudyFamily,
     isAdmin,
     status: subscription?.status,
@@ -65,6 +73,7 @@ export function useBilling() {
     isStudyFamily,
     isAdmin,
     subscription,
+    gift,
     access,
     trialDaysLeft: trialDaysLeft(subscription?.trial_end),
     refresh: query.refetch,

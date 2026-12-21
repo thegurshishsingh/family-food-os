@@ -1,7 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useBilling } from "@/hooks/useBilling";
-import { billingPriceById, cancellationNotice, formatBillingPrice } from "@/lib/billing";
+import { useState } from "react";
+import { billingPriceById, cancellationNotice, formatBillingPrice, giftBillingLine } from "@/lib/billing";
+import { TrialPickerDialog } from "./TrialPickerDialog";
 import { ManageBillingButton } from "./ManageBillingButton";
 
 function formatDate(value: string | null | undefined): string {
@@ -10,10 +12,15 @@ function formatDate(value: string | null | undefined): string {
 }
 
 export function BillingSection() {
-  const { loading, error, refresh, isStudyFamily, isAdmin, subscription, access } = useBilling();
+  const { loading, error, refresh, isStudyFamily, isAdmin, subscription, access, gift } = useBilling();
+  const [keepPlanOpen, setKeepPlanOpen] = useState(false);
+  // A plan already waiting behind the gift needs no second offer.
+  const hasPlan = ["trialing", "active", "past_due"].includes(subscription?.status ?? "");
   const price = billingPriceById(subscription?.price_id);
   const cancelNotice = cancellationNotice(subscription, formatDate);
-  const status = isStudyFamily
+  const status = gift && !hasPlan
+    ? giftBillingLine(gift.fromName, formatDate(gift.endsAt))
+    : isStudyFamily
     ? "Included with The Real Week Project"
     : isAdmin
       ? "Administrator access"
@@ -44,8 +51,16 @@ export function BillingSection() {
               <p className="text-sm font-medium text-foreground">{status}</p>
               {price && <p className="mt-1 text-sm text-muted-foreground">{formatBillingPrice(price)}</p>}
             </div>
+            {gift && hasPlan && (
+              <p className="text-sm text-muted-foreground">Gift from {gift.fromName} · full access until {formatDate(gift.endsAt)}.</p>
+            )}
+            {gift && !hasPlan && (
+              <Button variant="outline" size="sm" onClick={() => setKeepPlanOpen(true)}>Keep my plan after the gift</Button>
+            )}
             {subscription?.status === "trialing" && !cancelNotice && (
-              <p className="text-sm text-muted-foreground">Trial ends: {formatDate(subscription.trial_end)}</p>
+              <p className="text-sm text-muted-foreground">
+                {gift ? `Your plan starts on ${formatDate(subscription.trial_end)}, when your gift ends.` : `Trial ends: ${formatDate(subscription.trial_end)}`}
+              </p>
             )}
             {subscription?.status === "active" && !cancelNotice && (
               <p className="text-sm text-muted-foreground">Next charge date: {formatDate(subscription.current_period_end)}</p>
@@ -63,12 +78,13 @@ export function BillingSection() {
                 label={subscription.status === "past_due" ? "Fix payment" : "Manage billing"}
               />
             )}
-            {!subscription && !isStudyFamily && !isAdmin && (
+            {!subscription && !isStudyFamily && !isAdmin && !gift && (
               <p className="text-sm text-muted-foreground">Your first plan is free to view. Start a trial when you want another week or meal swaps.</p>
             )}
           </>
         )}
       </CardContent>
+      <TrialPickerDialog open={keepPlanOpen} onOpenChange={setKeepPlanOpen} subscriptionStatus={subscription?.status} giftEndsAt={gift?.endsAt} />
     </Card>
   );
 }

@@ -11,6 +11,7 @@ import {
   checkoutOffer,
   serverBillingEnvironment,
 } from "../_shared/billing-rules.ts";
+import { giftDeferredTrialEnd } from "../_shared/gifts.ts";
 import { createLookupCache, resolveCheckoutCustomer, withFreshRetry } from "../_shared/checkout-lookup.ts";
 
 // Stripe price id per "environment:lookup key", looked up once per function instance.
@@ -115,7 +116,7 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
     const authMs = performance.now() - startedAt;
-    const [{ data: history, error: historyError }, savedCustomer] = await Promise.all([
+    const [{ data: history, error: historyError }, savedCustomer, activeGift] = await Promise.all([
       serviceClient
         .from("subscriptions")
         .select("status, stripe_customer_id")
@@ -128,8 +129,20 @@ Deno.serve(async (req) => {
         .eq("user_id", user.id)
         .eq("environment", environment)
         .maybeSingle(),
+      serviceClient
+        .from("gift_redemptions")
+        .select("access_ends_at")
+        .eq("user_id", user.id)
+        .eq("environment", environment)
+        .gt("access_ends_at", new Date().toISOString())
+        .order("access_ends_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     ]);
     if (historyError) throw historyError;
+    if (activeGift.error) throw activeGift.error;
+    // A plan chosen during a gift starts, and first charges, when the gift ends.
+    const giftTrialEnd = giftDeferredTrialEnd(activeGift.data?.access_ends_at);
     if (savedCustomer.error) console.error("Reading the saved checkout customer failed", savedCustomer.error.message);
     const dbMs = performance.now() - startedAt - authMs;
     const offer = checkoutOffer((history ?? []).map((row) => row.status));
@@ -183,7 +196,9 @@ Deno.serve(async (req) => {
         payment_method_collection: "always",
         metadata: { userId: user.id, managed_payments: "true" },
         subscription_data: {
-          ...(offer.trialDays > 0 && { trial_period_days: offer.trialDays }),
+          ...(giftTrialEnd
+            ? { trial_end: giftTrialEnd }
+            : offer.trialDays > 0 && { trial_period_days: offer.trialDays }),
           metadata: { userId: user.id },
         },
         managed_payments: { enabled: true },

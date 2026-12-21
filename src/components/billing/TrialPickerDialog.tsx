@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StripeEmbeddedCheckout } from "@/components/StripeEmbeddedCheckout";
-import { availableBillingPrices, checkoutOffer, checkoutTermsLine, formatBillingPrice } from "@/lib/billing";
+import { availableBillingPrices, checkoutOffer, checkoutTermsLine, formatBillingPrice, giftDeferredTrialEnd } from "@/lib/billing";
 import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
 import { createCheckoutSecretCache, requestCheckoutSecret } from "@/lib/checkoutSession";
 
@@ -13,9 +13,15 @@ interface TrialPickerDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Status of the family's latest subscription, if they ever had one. */
   subscriptionStatus?: string | null;
+  /** When the family's gift ends. More than 48 hours away, the plan starts (and first charges) then. */
+  giftEndsAt?: string | null;
 }
 
-export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: TrialPickerDialogProps) {
+const longDate = (value: number) => new Intl.DateTimeFormat("en-US", { dateStyle: "long" }).format(new Date(value));
+
+export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus, giftEndsAt }: TrialPickerDialogProps) {
+  const giftTrialEnd = giftDeferredTrialEnd(giftEndsAt);
+  const giftStartLine = giftTrialEnd ? `Your plan starts on ${longDate(giftTrialEnd * 1000)}, when your gift ends.` : null;
   const offer = checkoutOffer([subscriptionStatus]);
   const hasTrial = offer.trialDays > 0;
   const prices = useMemo(() => availableBillingPrices(), [open]);
@@ -53,9 +59,9 @@ export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: Tr
       <DialogContent className="flex max-h-[92vh] w-[calc(100%-2rem)] max-w-lg flex-col gap-0 overflow-y-auto rounded-lg p-0">
         <div className="border-b border-border/60 px-5 py-5">
           <DialogHeader>
-            <DialogTitle className="font-serif text-2xl">{hasTrial ? "Start your 14-day free trial" : "Restart your subscription"}</DialogTitle>
+            <DialogTitle className="font-serif text-2xl">{giftStartLine ? "Keep my plan after the gift" : hasTrial ? "Start your 14-day free trial" : "Restart your subscription"}</DialogTitle>
             <DialogDescription className="leading-relaxed">
-              Keep your first plan, then make new weeks and swap meals with Family Food OS.
+              {giftStartLine ?? "Keep your first plan, then make new weeks and swap meals with Family Food OS."}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -94,15 +100,21 @@ export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: Tr
               </div>
               {selectedPrice.founding && <Badge variant="secondary">Founding family pricing</Badge>}
               <p className="text-sm leading-relaxed text-muted-foreground">
-                {checkoutTermsLine(formatBillingPrice(selectedPrice), offer.trialDays)}
+                {giftStartLine
+                  ? `${giftStartLine} You'll be charged ${formatBillingPrice(selectedPrice)} plus tax that day. Cancel any time before then and you won't be charged.`
+                  : checkoutTermsLine(formatBillingPrice(selectedPrice), offer.trialDays)}
               </p>
-              {hasTrial && (
+              {giftStartLine ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Your card is collected now, but nothing is charged while your gift is running.
+                </p>
+              ) : hasTrial && (
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Your card is collected now, but nothing is charged for 14 days.
                 </p>
               )}
               <Button className="w-full" onClick={() => setCheckoutPriceId(selectedPrice.id)}>
-                {hasTrial ? "Start free trial" : "Subscribe"}
+                {giftStartLine ? "Keep my plan" : hasTrial ? "Start free trial" : "Subscribe"}
               </Button>
             </>
           )}
@@ -111,7 +123,9 @@ export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus }: Tr
             <>
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm text-muted-foreground">
-                  {hasTrial
+                  {giftStartLine
+                    ? `${giftStartLine} Then ${formatBillingPrice(checkoutPrice)} plus tax.`
+                    : hasTrial
                     ? `14 days free, then ${formatBillingPrice(checkoutPrice)} plus tax.`
                     : `${formatBillingPrice(checkoutPrice)} plus tax, charged today.`}
                 </p>
