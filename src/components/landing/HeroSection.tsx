@@ -8,6 +8,7 @@ import {
   heroOfferLine, heroWeekLabel, type HeroRow,
 } from "./heroContent";
 import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, SIGNUP_OPEN } from "@/config/launch";
+import { useHolidayGiftVisible } from "@/hooks/useHolidayGiftVisible";
 
 // Same five answers, in the same order and with the same icons, as the app's dinner check-in.
 const CHECK_INS = [
@@ -68,6 +69,7 @@ const HeroSection = () => {
   const [wordIndex, setWordIndex] = useState(0);
   const [howOpen, setHowOpen] = useState(false);
   const offer = heroOfferLine(SIGNUP_OPEN);
+  const holidayGiftVisible = useHolidayGiftVisible();
   const word = reducedMotion ? HERO_WORDS[0] : HERO_WORDS[wordIndex];
 
   useEffect(() => {
@@ -77,7 +79,7 @@ const HeroSection = () => {
   }, [reducedMotion]);
 
   return (
-    <section data-testid="homepage-hero" style={{ "--dinner": "clamp(100px, 28.5vw, 272px)" } as CSSProperties} className="relative flex min-h-screen flex-col overflow-hidden bg-primary pt-[calc(72px+env(safe-area-inset-top))] supports-[height:100svh]:min-h-[100svh] md:pt-[calc(86px+env(safe-area-inset-top))]">
+    <section data-testid="homepage-hero" style={{ "--dinner": "clamp(100px, 28.5vw, 272px)" } as CSSProperties} className="relative flex min-h-screen flex-col overflow-hidden bg-primary pt-[calc(72px+var(--holiday-gift-bar-height,0px)+env(safe-area-inset-top))] supports-[height:100svh]:min-h-[100svh] md:pt-[calc(86px+var(--holiday-gift-bar-height,0px)+env(safe-area-inset-top))]">
       {/* Soft light patches; the headline area stays darkest */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <div className="absolute -left-[22%] bottom-[16%] h-[380px] w-[560px] max-w-[130%] rounded-full bg-hero-moss-light/75 blur-3xl" />
@@ -223,6 +225,14 @@ const HeroSection = () => {
           >
             {PRIMARY_CTA_LABEL}
           </Link>
+          {holidayGiftVisible && (
+            <Link
+              to="/gift"
+              className="mt-3 inline-flex min-h-6 items-center rounded-full text-center text-[14px] font-medium text-primary/80 underline decoration-primary/30 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Giving it as a gift? Send it for Christmas
+            </Link>
+          )}
           <div className="mt-4 flex flex-col items-center gap-3 md:mt-2.5 md:flex-row md:gap-6">
             <p className="max-w-[21rem] text-balance text-center text-[15px] leading-snug text-foreground/80 md:max-w-none">
               {offer.lead && <span className="font-semibold text-foreground">{offer.lead}</span>}

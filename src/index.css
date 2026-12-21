@@ -67,6 +67,8 @@
     --hero-sky-tint: 203 47% 93%;    /* Leftovers chip */
     --hero-sky-ink: 204 39% 36%;
     --hero-brown: 31 68% 17%;        /* sticker + Swap pill text */
+    --holiday-gift: 40 60% 88%;      /* Christmas gift bar (#F3E7CF) */
+    --gift-champagne: 40 46% 60%;    /* gift accent (#C8A96A) */
 
     /* New design tokens */
     --coral: 12 80% 62%;

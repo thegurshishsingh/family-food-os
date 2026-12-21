@@ -4,6 +4,7 @@ import { Target } from "lucide-react";
 import { SITE_URL } from "@/content/guides";
 import Logo from "@/components/Logo";
 import LandingHeader from "@/components/landing/LandingHeader";
+import HolidayGiftBar from "@/components/landing/HolidayGiftBar";
 import footerScene from "@/assets/footer-dinner-scene.jpg";
 import HeroSection from "@/components/landing/HeroSection";
 import { HERO_CTA_ID } from "@/components/landing/heroContent";
@@ -45,6 +46,7 @@ const Landing = () => {
     <MealModeProvider>
     <SmoothScroll>
     <div className="min-h-screen bg-background max-w-full overflow-x-hidden">
+      <HolidayGiftBar />
       <LandingHeader heroCtaId={HERO_CTA_ID} />
 
       <Helmet>

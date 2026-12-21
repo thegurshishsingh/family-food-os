@@ -117,6 +117,8 @@ export default {
           brown: "hsl(var(--hero-brown))",
         },
         charcoal: "hsl(var(--charcoal))",
+        "holiday-gift": "hsl(var(--holiday-gift))",
+        "gift-champagne": "hsl(var(--gift-champagne))",
         coral: {
           DEFAULT: "hsl(var(--coral))",
           light: "hsl(var(--coral-light))",

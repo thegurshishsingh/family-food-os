@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { Menu, X } from "lucide-react";
 import Logo from "@/components/Logo";
 import { resolveHeaderLabels } from "./headerI18n";
 import { PRIMARY_CTA_HREF, PRIMARY_CTA_LABEL, PRIMARY_CTA_SHORT_LABEL } from "@/config/launch";
@@ -30,7 +31,9 @@ const LINK_CLASSES =
 
 const LandingHeader = ({ locale, heroCtaId }: LandingHeaderProps) => {
   const labels = resolveHeaderLabels(locale);
+  const location = useLocation();
   const [showCta, setShowCta] = useState(!heroCtaId);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!heroCtaId) { setShowCta(true); return; }
@@ -72,12 +75,42 @@ const LandingHeader = ({ locale, heroCtaId }: LandingHeaderProps) => {
     return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
   }, [showCta]);
   const wordmarkScrollWidth = useRef(0);
+  const navRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const firstMenuItemRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => setMenuOpen(false), [location.pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    firstMenuItemRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setMenuOpen(false);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!navRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+      menuButtonRef.current?.focus();
+    };
+  }, [menuOpen]);
 
   return (
     <nav
+      ref={navRef}
       aria-label="Main"
       data-cta-visible={showCta}
-      className="fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-50 mx-auto rounded-full border border-border/50 bg-hero-cream shadow-[0_12px_32px_-14px_hsl(var(--foreground)/0.45)] md:inset-x-0 md:top-[calc(22px+env(safe-area-inset-top))] md:w-fit md:min-w-[720px] md:max-w-[calc(100%-24px)]"
+      className="fixed inset-x-3 top-[calc(12px+var(--holiday-gift-bar-height,0px)+env(safe-area-inset-top))] z-50 mx-auto rounded-full border border-border/50 bg-hero-cream shadow-[0_12px_32px_-14px_hsl(var(--foreground)/0.45)] md:inset-x-0 md:top-[calc(22px+var(--holiday-gift-bar-height,0px)+env(safe-area-inset-top))] md:w-fit md:min-w-[720px] md:max-w-[calc(100%-24px)]"
     >
       <div
         ref={pillRef}
@@ -105,6 +138,17 @@ const LandingHeader = ({ locale, heroCtaId }: LandingHeaderProps) => {
             ),
           )}
           <Link to="/login" className={`${LINK_CLASSES} max-md:px-0`}>{labels.login}</Link>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-navigation"
+            onClick={() => setMenuOpen((open) => !open)}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none md:hidden"
+          >
+            {menuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+          </button>
         </div>
 
         {/* Primary button: slides in once the page's own main button is off screen */}
@@ -125,6 +169,25 @@ const LandingHeader = ({ locale, heroCtaId }: LandingHeaderProps) => {
           </Link>
         </div>
       </div>
+
+      {menuOpen && (
+        <div
+          id="mobile-navigation"
+          data-testid="mobile-navigation"
+          className="absolute inset-x-0 top-[calc(100%+8px)] rounded-3xl border border-border/50 bg-hero-cream p-3 shadow-[0_12px_32px_-14px_hsl(var(--foreground)/0.45)] md:hidden"
+        >
+          <Link ref={firstMenuItemRef} to="/gift" onClick={() => setMenuOpen(false)} className="flex h-12 items-center gap-3 rounded-xl px-4 text-[16px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span className="h-2 w-2 rounded-full bg-gift-champagne" aria-hidden="true" />
+            Gift
+          </Link>
+          <Link to="/#how-it-works" onClick={() => setMenuOpen(false)} className="flex h-12 items-center rounded-xl px-4 text-[16px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">How it works</Link>
+          <Link to="/guides" onClick={() => setMenuOpen(false)} className="flex h-12 items-center rounded-xl px-4 text-[16px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Guides</Link>
+          <Link to="/login" onClick={() => setMenuOpen(false)} className="flex h-12 items-center rounded-xl px-4 text-[16px] font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{labels.login}</Link>
+          <Link to={PRIMARY_CTA_HREF} onClick={() => setMenuOpen(false)} className="mt-2 flex h-12 items-center justify-center rounded-full bg-primary px-4 text-center text-[15px] font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            {PRIMARY_CTA_LABEL}
+          </Link>
+        </div>
+      )}
     </nav>
   );
 };
