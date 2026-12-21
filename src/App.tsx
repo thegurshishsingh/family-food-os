@@ -15,6 +15,7 @@ import { RequireAuth, RequireHousehold, RedirectIfAuthed } from "@/components/Ro
 import Index from "./pages/Index";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import ResetPassword from "./pages/ResetPassword";
 import Onboarding from "./pages/Onboarding";
 import Planner from "./pages/Planner";
 import Guides from "./pages/Guides";
@@ -71,6 +72,7 @@ const AppRoutes = () => {
       <Route path="/unsubscribe" element={<Unsubscribe />} />
       <Route path="/login" element={<RedirectIfAuthed><Login /></RedirectIfAuthed>} />
       <Route path="/signup" element={<RedirectIfAuthed><Signup /></RedirectIfAuthed>} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/onboarding" element={<RequireAuth><Onboarding /></RequireAuth>} />
       <Route path="/planner" element={<RequireHousehold><Planner /></RequireHousehold>} />
       <Route path="/groceries" element={<RequireHousehold><Groceries /></RequireHousehold>} />

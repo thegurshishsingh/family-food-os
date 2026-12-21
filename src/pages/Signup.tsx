@@ -9,6 +9,7 @@ import { ArrowLeft, Eye, EyeOff, Mail } from "lucide-react";
 import Logo from "@/components/Logo";
 import { useToast } from "@/hooks/use-toast";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
+import { isExistingAccountSignup, loginHrefFor, resendToastCopy } from "@/lib/signupResult";
 import {
   PRIMARY_CTA_HREF,
   PRIMARY_CTA_LABEL,
@@ -34,6 +35,8 @@ const Signup = () => {
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resending, setResending] = useState(false);
+  const [existingEmail, setExistingEmail] = useState<string | null>(null);
+  const [resetSending, setResetSending] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -83,6 +86,12 @@ const Signup = () => {
       toast({ variant: "destructive", title: "Signup failed", description: error.message });
       return;
     }
+    if (isExistingAccountSignup(data)) {
+      // Already registered: nothing was sent, so never show "Check your email".
+      setExistingEmail(email.trim());
+      setPassword("");
+      return;
+    }
     if (!data.session) {
       setPendingEmail(email.trim());
       setResendCooldown(60);
@@ -110,7 +119,21 @@ const Signup = () => {
       return;
     }
     setResendCooldown(60);
-    toast({ title: "Verification email resent", description: `We sent a fresh link to ${pendingEmail}.` });
+    toast(resendToastCopy(pendingEmail));
+  };
+
+  const handleForgotPassword = async () => {
+    if (!existingEmail || resetSending) return;
+    setResetSending(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(existingEmail, {
+      redirectTo: window.location.origin + "/reset-password",
+    });
+    setResetSending(false);
+    if (error) {
+      toast({ variant: "destructive", title: "Could not send the reset email", description: error.message });
+      return;
+    }
+    toast({ title: "Password reset email sent", description: `Check ${existingEmail} for a link to choose a new password.` });
   };
 
   const handleGoogleSignup = async () => {
@@ -166,7 +189,38 @@ const Signup = () => {
 
         <Logo size="md" className="mb-2" />
 
-        {pendingEmail ? (
+        {existingEmail ? (
+          <div className="space-y-5 mt-4">
+            <div>
+              <h1 className="text-2xl font-serif font-semibold mb-1">You already have an account with that email.</h1>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                Log in with <span className="font-medium text-foreground">{existingEmail}</span> to get back to your plan.
+              </p>
+            </div>
+            <Button asChild className="w-full h-11">
+              <Link to={loginHrefFor(existingEmail)}>Log in</Link>
+            </Button>
+            <p className="text-center text-sm text-muted-foreground">
+              <button
+                type="button"
+                onClick={handleForgotPassword}
+                disabled={resetSending}
+                className="text-primary font-medium hover:underline"
+              >
+                {resetSending ? "Sending…" : "Forgot password?"}
+              </button>
+            </p>
+            <p className="text-center text-xs text-muted-foreground">
+              <button
+                type="button"
+                onClick={() => setExistingEmail(null)}
+                className="text-primary font-medium hover:underline"
+              >
+                Use a different address
+              </button>
+            </p>
+          </div>
+        ) : pendingEmail ? (
           <div className="space-y-5 mt-4">
             <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-primary/10 text-primary">
               <Mail className="w-6 h-6" />

@@ -129,9 +129,33 @@ function categorizeIngredient(name: string): GroceryItemRow["category"] {
  * Build a consolidated grocery list directly from the household-servings ingredients
  * on all `cook` (and `emergency`) days so recipe quantities and groceries are always 100% consistent.
  */
+type GroceryDay = {
+  meal_mode: string;
+  ingredients?: Ingredient[] | null;
+  day_of_week?: number | null;
+  leftover_source_day?: number | null;
+};
+
+/** A dinner's ingredients sized for `dinners` nights (the cook night plus the leftover nights it feeds). */
+export function scaleIngredientsForDinners<T extends Ingredient>(ingredients: T[], dinners: number): T[] {
+  if (!(dinners > 1)) return ingredients;
+  return ingredients.map((ing) =>
+{
+    const qty = parseNumericQty(ing?.quantity);
+    return qty !== null ? { ...ing, quantity: String(Math.round(qty * dinners * 100) / 100) } : ing;
+  });
+}
+
 export function buildGroceryListFromDays(
-  days: Array<{ meal_mode: string; ingredients?: Ingredient[] | null }>,
+  days: GroceryDay[],
 ): GroceryItemRow[] {
+  // A cook night that feeds leftover nights is bought for those dinners too.
+  const fed = new Map<number, number>();
+  for (const day of days) {
+    if (day.meal_mode === "leftovers" && day.leftover_source_day != null) {
+      fed.set(Number(day.leftover_source_day), (fed.get(Number(day.leftover_source_day)) || 0) + 1);
+    }
+  }
   type Entry = {
     displayName: string;
     category: GroceryItemRow["category"];
@@ -146,7 +170,10 @@ export function buildGroceryListFromDays(
   for (const day of days) {
     if (day.meal_mode !== "cook" && day.meal_mode !== "emergency") continue;
     // Last line of defence: malformed ingredients never reach the grocery list.
-    const list = Array.isArray(day.ingredients) ? sanitizeIngredients(day.ingredients) : [];
+    const extraNights = day.meal_mode === "cook" && day.day_of_week != null ? fed.get(Number(day.day_of_week)) || 0 : 0;
+    const list = Array.isArray(day.ingredients)
+      ? scaleIngredientsForDinners(sanitizeIngredients(day.ingredients), 1 + extraNights)
+      : [];
     for (const ing of list) {
       const rawName = (ing?.name || "").trim();
       if (!rawName || SKIP_STAPLES.test(rawName)) continue;
@@ -217,8 +244,8 @@ export function buildGroceryListFromDays(
  * again unless one of the new dinners needs it too.
  */
 export function buildGroceriesAfterReplace(
-  keptDays: Array<{ meal_mode: string; ingredients?: Ingredient[] | null }>,
-  newDays: Array<{ meal_mode: string; ingredients?: Ingredient[] | null }>,
+  keptDays: GroceryDay[],
+  newDays: GroceryDay[],
   tickedItemNames: string[] = [],
 ): GroceryItemRow[] {
   const key = (n: string) => n.trim().toLowerCase();

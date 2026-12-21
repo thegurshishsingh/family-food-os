@@ -16,7 +16,7 @@ const Login = () => {
     description: "Log in to your Family Food OS account to view this week's dinner plan, grocery list, and family meal history.",
     canonical: "/login",
   });
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => new URLSearchParams(window.location.search).get("email") ?? "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);

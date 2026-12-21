@@ -120,7 +120,7 @@ export function computeRealityScore(inputs: ScoreInputs): ScoreResult {
   score += varietyAdj;
 
   // 4. Calorie spread (no extreme spikes/dips)
-  const cals = days.map(d => d.calories || 0).filter(c => c > 0);
+  const cals = days.filter(d => d.meal_mode !== "takeout" && d.meal_mode !== "dine_out").map(d => d.calories || 0).filter(c => c > 0);
   let calAdj = 0;
   if (cals.length >= 3) {
     const avgCal = cals.reduce((a, b) => a + b, 0) / cals.length;

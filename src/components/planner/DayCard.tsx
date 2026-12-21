@@ -13,7 +13,7 @@ import { DAYS, MODE_CONFIG, FEEDBACK_OPTIONS, type PlanDay, type FeedbackType } 
 import MealDetailDialog from "./MealDetailDialog";
 import { recordCoachGesture } from "@/lib/coachMarks";
 import { formatCalories, formatMacro } from "@/lib/nutritionFormat";
-import { resolvePerServingMacros } from "@/lib/nutrition";
+import { isNoNutritionMode, resolvePerServingMacros } from "@/lib/nutrition";
 
 interface DayCardProps {
   day: PlanDay;
@@ -50,6 +50,7 @@ const DayCard = ({
   onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd, onCheckedIn, onMobileDragStart,
 }: DayCardProps) => {
   const day = { ...storedDay, ...resolvePerServingMacros(storedDay, storedDay.ingredients, householdSize) };
+  const noNutrition = isNoNutritionMode(storedDay.meal_mode);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
@@ -148,7 +149,7 @@ const DayCard = ({
             {isToday && (
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-primary-foreground bg-primary rounded-full px-2 py-0.5 shadow-sm">
                 <span className="w-1.5 h-1.5 rounded-full bg-primary-foreground animate-pulse" />
-                Today
+                Tonight
               </span>
             )}
           </div>
@@ -280,13 +281,13 @@ const DayCard = ({
 
           {/* Nutrition badges */}
           <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-2 sm:mt-3 overflow-hidden">
-            {formatCalories(day.calories) && <Badge variant="secondary" className="text-[11px] sm:text-xs">{formatCalories(day.calories)}</Badge>}
-            {formatMacro(day.protein_g, "protein") && <Badge variant="secondary" className="text-[11px] sm:text-xs">{formatMacro(day.protein_g, "protein")}</Badge>}
+            {!noNutrition && formatCalories(day.calories) && <Badge variant="secondary" className="text-[11px] sm:text-xs">{formatCalories(day.calories)}</Badge>}
+            {!noNutrition && formatMacro(day.protein_g, "protein") && <Badge variant="secondary" className="text-[11px] sm:text-xs">{formatMacro(day.protein_g, "protein")}</Badge>}
             {formatMacro(day.carbs_g, "carbs") && <Badge variant="secondary" className="text-[11px] sm:text-xs hidden sm:inline-flex">{formatMacro(day.carbs_g, "carbs")}</Badge>}
             {formatMacro(day.fat_g, "fat") && <Badge variant="secondary" className="text-[11px] sm:text-xs hidden sm:inline-flex">{formatMacro(day.fat_g, "fat")}</Badge>}
             {day.prep_time_minutes && day.meal_mode === "cook" && <Badge variant="outline" className="text-[11px] sm:text-xs">{day.prep_time_minutes} min</Badge>}
             {day.cuisine_type && <Badge variant="outline" className="text-[11px] sm:text-xs">{day.cuisine_type}</Badge>}
-            {formatCalories(day.calories) && (
+            {!noNutrition && formatCalories(day.calories) && (
               <span className="text-[10px] sm:text-[11px] text-muted-foreground/70 self-center ml-0.5">per serving</span>
             )}
           </div>

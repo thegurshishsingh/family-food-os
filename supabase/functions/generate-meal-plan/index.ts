@@ -3,7 +3,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { computeRealityScore } from "../_shared/realityScore.ts";
 import { computeLearningInsights, enforceLearningRules, renderInsightsForPrompt } from "../_shared/learningModel.ts";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
-import { copyLeftoverSources } from "../_shared/leftovers.ts";
+import { copyLeftoverSources, settleLeftoverNights } from "../_shared/leftovers.ts";
+import { settleNutrition } from "../_shared/nutritionSanity.ts";
+import { cleanMealText, MEAL_TEXT_RULES } from "../_shared/mealText.ts";
 import { addDaysToDateString, computePlanWeekStart, getMondayForDate, resolveUserLocalDate } from "../_shared/weekDates.ts";
 import { decideWeekReplace, resolveTargetWeekStart, restrictSetupToDays } from "../_shared/weekReplace.ts";
 import { buildGroceryListFromDays, buildGroceriesAfterReplace } from "../_shared/groceryBuilder.ts";
@@ -339,7 +341,7 @@ CORE PRINCIPLES:
 
 6. ENERGY-BASED PLANNING
    Balance effort across the week:
-   - Monday: Easy re-entry meal (simple, comforting)
+   - Monday: An easy start to the week (simple, comforting)
    - Mid-week: Mix of moderate and easy meals
    - Friday: Fun/celebratory meal (only use takeout if the user requested takeout nights)
    - Weekend: One more involved "project meal" is OK, one easy night
@@ -355,6 +357,10 @@ OPTIMIZATION PRIORITIES (in order):
 4. Nutritional balance
 
 NEVER optimize for novelty or creativity at the cost of practicality.
+
+${MEAL_TEXT_RULES}
+
+LEFTOVER NIGHTS: a meal_mode "leftovers" night must set leftover_source_day to an earlier cook night of the same week and be named "Leftover <that meal's exact name>".
 
 BEHAVIORAL LEARNING: Use ALL check-in data, feedback history, and implicit signals (effort perception, day-of-week patterns, takeout frequency, kid refusal rates) to make each plan smarter than the last.
 
@@ -408,6 +414,10 @@ Return ONLY valid JSON, no markdown.`;
                           fat_g: { type: "number" },
                           fiber_g: { type: "number" },
                           notes: { type: "string" },
+                          leftover_source_day: {
+                            type: "number",
+                            description: "Only for meal_mode leftovers: the day_of_week (0-6) of the EARLIER cook night this week whose food is eaten again",
+                          },
                           takeout_budget: { type: "number" },
                           ingredients: {
                             type: "array",
@@ -572,8 +582,13 @@ Return ONLY valid JSON, no markdown.`;
 
     // Normalize every day's ingredients to household servings and compute per-serving macros
     // BEFORE scoring and saving, so recipe view, nutrition, Reality Score, and groceries share one source of truth.
-    const normalizedCookDays = (planData.days || [])
-      .filter((d: any) => !replaceRest || replaceRest.regenerateDays.includes(Number(d.day_of_week)))
+    // Leftover nights are settled first (a valid earlier cook night, or the night becomes a cook night),
+    // then names and descriptions are cleaned, so everything after works on the final week.
+    const daysToSave = settleLeftoverNights(
+      (planData.days || []).filter((d: any) => !replaceRest || replaceRest.regenerateDays.includes(Number(d.day_of_week))) as any[],
+      keptPlanDays as any[],
+    ).map((d: any) => cleanMealText(d));
+    const normalizedCookDays = daysToSave
       .map((d: any) => {
       const isCookable = d.meal_mode === "cook" || d.meal_mode === "emergency";
       const scaledIngredients = isCookable && Array.isArray(d.ingredients) && d.ingredients.length > 0
@@ -584,15 +599,19 @@ Return ONLY valid JSON, no markdown.`;
         scaledIngredients,
         isCookable ? householdServings : 1,
       );
-      return {
-        ...d,
-        ingredients: scaledIngredients,
+      const original = { calories: d.calories, protein_g: d.protein_g, carbs_g: d.carbs_g, fat_g: d.fat_g, fiber_g: d.fiber_g || null };
+      // Nutrition that cannot be right is not saved; takeout and eat-out nights never carry any.
+      const settled = settleNutrition(d, {
         calories: macros.calories || d.calories,
         protein_g: macros.protein_g || d.protein_g,
         carbs_g: macros.carbs_g || d.carbs_g,
         fat_g: macros.fat_g || d.fat_g,
         fiber_g: macros.fiber_g || d.fiber_g || null,
-      };
+      }, original);
+      if (settled.problems.length) {
+        console.warn("[generate-meal-plan] nutrition left empty", JSON.stringify({ meal: d.meal_name, problems: settled.problems, original }));
+      }
+      return { ...d, ingredients: scaledIngredients, ...settled.macros };
     });
     // Leftover nights reuse their source dinner's per-serving nutrition and ingredients.
     const leftoverReadyDays = copyLeftoverSources(normalizedCookDays as any[], keptPlanDays as any[]);
@@ -682,10 +701,10 @@ Return ONLY valid JSON, no markdown.`;
         meal_description: d.meal_description,
         cuisine_type: d.cuisine_type || null,
         prep_time_minutes: d.prep_time_minutes || null,
-        calories: d.calories,
-        protein_g: d.protein_g,
-        carbs_g: d.carbs_g,
-        fat_g: d.fat_g,
+        calories: d.calories ?? null,
+        protein_g: d.protein_g ?? null,
+        carbs_g: d.carbs_g ?? null,
+        fat_g: d.fat_g ?? null,
         fiber_g: d.fiber_g || null,
         notes: d.notes || null,
         takeout_budget: d.takeout_budget || null,
@@ -872,7 +891,7 @@ function buildPrompt(
     }
     if (setup.leftover_days?.length) {
       parts.push(
-        `♻️ LEFTOVER NIGHTS (user-selected, MANDATORY): ${setup.leftover_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "leftovers". Name the leftover meal based on what was cooked the day before (e.g., "Leftover Chicken Fajita Bowls").`,
+        `♻️ LEFTOVER NIGHTS (user-selected, MANDATORY): ${setup.leftover_days.map((d: number) => dayNames[d]).join(", ")}. These days MUST be meal_mode "leftovers". Each one reuses a dinner cooked EARLIER in the same week: set leftover_source_day to that cook night's day_of_week and name it "Leftover <that meal's exact name>". Never invent a new dish or a remix for a leftover night.`,
       );
     } else {
       parts.push(

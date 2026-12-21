@@ -469,6 +469,22 @@ export type StoredMacros = {
   carbs_g?: number | null;
   fat_g?: number | null;
   fiber_g?: number | null;
+  meal_mode?: string | null;
+};
+
+/** Takeout and eat-out nights have no recipe, so they carry no nutrition anywhere in the app. */
+export const isNoNutritionMode = (mealMode: string | null | undefined): boolean =>
+  mealMode === "takeout" || mealMode === "dine_out";
+
+/** Nights whose calories count toward an average: never takeout or eat-out, never a night with no value. */
+export const nutritionCountedDays = <T extends StoredMacros>(days: Array<T | null | undefined>): T[] =>
+  days.filter((d): d is T => !!d && !isNoNutritionMode(d.meal_mode) && Number(d.calories) > 0);
+
+/** Average calories per serving over the nights that have nutrition; 0 when none do. */
+export const averageCaloriesPerServing = (days: Array<StoredMacros | null | undefined>): number => {
+  const counted = nutritionCountedDays(days);
+  if (!counted.length) return 0;
+  return Math.round(counted.reduce((sum, d) => sum + Number(d.calories), 0) / counted.length);
 };
 
 /**
@@ -483,6 +499,7 @@ export const resolvePerServingMacros = (
   ingredients: Ingredient[] | null | undefined,
   householdServings = 1,
 ): Macros => {
+  if (isNoNutritionMode(stored?.meal_mode)) return { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 };
   const storedSafe: Macros = {
     calories: Number(stored?.calories) || 0,
     protein_g: Number(stored?.protein_g) || 0,
@@ -524,6 +541,7 @@ export const resolvePerServingMacros = (
 export const sumPerServingMacros = (days: Array<StoredMacros | null | undefined>): Macros => {
   const total: Macros = { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 };
   for (const day of days) {
+    if (isNoNutritionMode(day?.meal_mode)) continue;
     for (const key of Object.keys(total) as Array<keyof Macros>) {
       const value = Number(day?.[key]);
       if (Number.isFinite(value) && value > 0) total[key] += value;

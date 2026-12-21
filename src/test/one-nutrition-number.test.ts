@@ -57,7 +57,7 @@ describe("leftover nights reuse their source meal", () => {
     expect(findLeftoverSource(unnamed, [bolognese, tacos])?.meal_name).toBe("Tacos");
     const out = copyLeftoverSources([bolognese, tacos, unnamed]);
     expect(out[0]).toBe(bolognese);
-    expect(out[1]).toBe(tacos);
+    expect(out[1]).toEqual({ ...tacos, notes: "Makes extra for Thursday's leftovers." });
   });
 
   it("keeps the leftover night as it is when no dinner was cooked that week", () => {

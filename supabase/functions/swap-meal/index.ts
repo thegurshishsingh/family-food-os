@@ -2,6 +2,10 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ensureHouseholdServingsIngredients, normalizeMacros } from "../_shared/nutrition.ts";
 import { cleanGroceryQuantity, countMalformedIngredients, sanitizeGroceryRow, sanitizeIngredients } from "../_shared/ingredientSanity.ts";
+import { settleNutrition } from "../_shared/nutritionSanity.ts";
+import { cleanMealText, MEAL_TEXT_RULES } from "../_shared/mealText.ts";
+import { makesExtraNote } from "../_shared/leftovers.ts";
+import { scaleIngredientsForDinners } from "../_shared/groceryBuilder.ts";
 import { ownDinnerNotice, planLeftoverFollow, protectedDayIndexes } from "../_shared/leftoverFollow.ts";
 import { resolveUserLocalDate } from "../_shared/weekDates.ts";
 import { billingEnvironmentErrorResponse, billingRequiredResponse, hasBillingAccess, serverBillingEnvironment } from "../_shared/billing-rules.ts";
@@ -139,6 +143,17 @@ serve(async (req) => {
       }
       // The meal comes back from the browser: its ingredients are checked again before saving.
       if (Array.isArray(mealToSave.ingredients)) mealToSave.ingredients = sanitizeIngredients(mealToSave.ingredients);
+      // Name, description and nutrition are checked again too: nothing we know is wrong gets saved.
+      // (Suggested names were cleaned when they were suggested; a name the family typed is kept as typed.)
+      mealToSave = { ...mealToSave, meal_description: cleanMealText({ meal_description: mealToSave.meal_description }).meal_description };
+      {
+        const sent = { calories: mealToSave.calories ?? null, protein_g: mealToSave.protein_g ?? null, carbs_g: mealToSave.carbs_g ?? null, fat_g: mealToSave.fat_g ?? null, fiber_g: mealToSave.fiber_g ?? null };
+        // A real recipe (it has ingredients) is checked as a cooked dinner whatever the night was planned as.
+        const isRecipe = Array.isArray(mealToSave.ingredients) && mealToSave.ingredients.length > 0;
+        const settled = settleNutrition({ meal_mode: isRecipe || currentDay.meal_mode === "leftovers" ? "cook" : currentDay.meal_mode, meal_name: mealToSave.meal_name }, sent, sent);
+        if (settled.problems.length) console.warn("[swap-meal] nutrition left empty", JSON.stringify({ meal: mealToSave.meal_name, problems: settled.problems }));
+        mealToSave = { ...mealToSave, ...settled.macros };
+      }
 
       // The week as it was, read before the swap, so leftover nights that reused this dinner can follow it.
       let weekGuard: WeekGuard | null = null;
@@ -148,17 +163,44 @@ serve(async (req) => {
         console.error("[swap-meal] could not read the week for leftover nights:", err);
       }
 
+      // Leftover nights that reused the replaced dinner: decided before saving, so the new dinner is bought for them too.
+      let follow: ReturnType<typeof planLeftoverFollow<any>> = { follow: [], orphaned: [] };
+      if (weekGuard) {
+        try {
+          follow = planLeftoverFollow({
+            daysBefore: weekGuard.days,
+            changed: [{
+              day_of_week: currentDay.day_of_week,
+              meal_mode: currentDay.meal_mode,
+              meal_name: mealToSave.meal_name,
+              cuisine_type: mealToSave.cuisine_type || null,
+              calories: mealToSave.calories ?? null,
+              protein_g: mealToSave.protein_g ?? null,
+              carbs_g: mealToSave.carbs_g ?? null,
+              fat_g: mealToSave.fat_g ?? null,
+              fiber_g: mealToSave.fiber_g ?? null,
+              ingredients: mealToSave.ingredients || null,
+            }],
+            protectedDays: weekGuard.protectedDays,
+          });
+        } catch (err) {
+          console.error("[swap-meal] leftover follow could not be planned:", err);
+        }
+      }
+      const fedNights = follow.follow.map((item) => item.day.day_of_week);
+
       const { error: updateError } = await supabaseClient
         .from("plan_days")
         .update({
+          ...(fedNights.length ? { notes: makesExtraNote(fedNights) } : {}),
           meal_name: mealToSave.meal_name,
           meal_description: mealToSave.meal_description,
           cuisine_type: mealToSave.cuisine_type || null,
           prep_time_minutes: mealToSave.prep_time_minutes || null,
-          calories: mealToSave.calories,
-          protein_g: mealToSave.protein_g,
-          carbs_g: mealToSave.carbs_g,
-          fat_g: mealToSave.fat_g,
+          calories: mealToSave.calories ?? null,
+          protein_g: mealToSave.protein_g ?? null,
+          carbs_g: mealToSave.carbs_g ?? null,
+          fat_g: mealToSave.fat_g ?? null,
           fiber_g: mealToSave.fiber_g || null,
           ingredients: mealToSave.ingredients || null,
           instructions: mealToSave.instructions || null,
@@ -191,29 +233,18 @@ serve(async (req) => {
       }
 
       // Insert new ingredients with de-duplication against remaining items
-      await addMealGroceries(supabaseClient, planId, (mealToSave.ingredients as any[]) || []);
+      // A dinner that now feeds leftover nights is bought for those nights as well.
+      await addMealGroceries(
+        supabaseClient,
+        planId,
+        scaleIngredientsForDinners((mealToSave.ingredients as any[]) || [], 1 + fedNights.length),
+      );
 
       // Leftover nights that reused the replaced dinner now reuse the new one. Past and logged nights never change.
       const leftoverUpdates: any[] = [];
       const notices: string[] = [];
       if (weekGuard) {
         try {
-          const follow = planLeftoverFollow({
-            daysBefore: weekGuard.days,
-            changed: [{
-              day_of_week: currentDay.day_of_week,
-              meal_mode: currentDay.meal_mode,
-              meal_name: mealToSave.meal_name,
-              cuisine_type: mealToSave.cuisine_type || null,
-              calories: mealToSave.calories ?? null,
-              protein_g: mealToSave.protein_g ?? null,
-              carbs_g: mealToSave.carbs_g ?? null,
-              fat_g: mealToSave.fat_g ?? null,
-              fiber_g: mealToSave.fiber_g ?? null,
-              ingredients: mealToSave.ingredients || null,
-            }],
-            protectedDays: weekGuard.protectedDays,
-          });
           for (const item of follow.follow) {
             const { error: followErr } = await supabaseClient.from("plan_days").update(item.patch).eq("id", item.day.id);
             if (followErr) {
@@ -305,6 +336,7 @@ serve(async (req) => {
         `NUTRITION (PER SINGLE SERVING): SUM each ingredient's contribution — do not guess round numbers. Reference (cooked, per 100g): chicken breast 31g protein/165cal; chicken thigh 26g/209cal; ground beef 26g/250cal; salmon 22g/208cal; tofu 17g/144cal; canned chickpeas/beans drained 7g protein+7g fiber/120cal/20g carbs; cooked rice 2.7g/130cal/28g carbs; cooked pasta 6g/158cal/31g carbs; cheese 25g/400cal; olive oil 1 tbsp 14g fat/120cal. Conversions: 1 oz ≈ 28g (so 5 oz chicken ≈ 43g protein; 7.5 oz canned chickpeas ≈ 15g protein). Sanity check: any meal with ≥4 oz meat AND a legume/grain side must show 35g+ protein. Always include fiber_g.`,
         `IMPORTANT — Ingredient quantities MUST be for the FULL HOUSEHOLD (${householdServings} servings total — ${household.num_adults} adults and ${household.num_children} children). Use sensible family-sized units (e.g. "1.5" lb chicken breast, "2" cups rice, "2" tbsp olive oil). Keep units in the "unit" field, numeric amounts in "quantity".`,
         `Provide detailed step-by-step cooking instructions with 6-10 steps.`,
+        MEAL_TEXT_RULES,
         `IMPORTANT: Make the three suggestions varied — different cuisines or styles so the user has a real choice.`,
       ]
         .filter(Boolean)
@@ -507,15 +539,19 @@ serve(async (req) => {
         scaledIngs,
         hhServings,
       );
-      return {
-        ...s,
-        ingredients: scaledIngs,
+      const mode = replacingLeftover || currentDay.meal_mode === "leftovers" ? "cook" : currentDay.meal_mode;
+      const cleaned = cleanMealText({ ...s, meal_mode: mode });
+      const original = { calories: s.calories ?? null, protein_g: s.protein_g ?? null, carbs_g: s.carbs_g ?? null, fat_g: s.fat_g ?? null, fiber_g: s.fiber_g ?? null };
+      const settled = settleNutrition({ meal_mode: mode, meal_name: cleaned.meal_name }, {
         calories: m.calories || s.calories,
         protein_g: m.protein_g || s.protein_g,
         carbs_g: m.carbs_g || s.carbs_g,
         fat_g: m.fat_g || s.fat_g,
         fiber_g: m.fiber_g || s.fiber_g,
-      };
+      }, original);
+      if (settled.problems.length) console.warn("[swap-meal] nutrition left empty", JSON.stringify({ meal: cleaned.meal_name, problems: settled.problems, original }));
+      const { meal_mode: _mode, ...rest } = cleaned;
+      return { ...rest, ingredients: scaledIngs, ...settled.macros };
     });
 
     // A leftover night with nothing left to reuse: save the first quick dinner and buy for it.
@@ -1029,6 +1065,7 @@ async function buildCustomRecipe(
     `Ingredients: distinct common grocery names, quantities for the FULL HOUSEHOLD (${customServings} servings total), numeric "quantity" and unit in "unit".`,
     `Nutrition: PER SINGLE SERVING (calories, protein_g, carbs_g, fat_g, fiber_g).`,
     `Instructions: 6-8 clear, concise cooking steps.`,
+    MEAL_TEXT_RULES,
   ]
     .filter(Boolean)
     .join("\n");
@@ -1133,16 +1170,21 @@ async function buildCustomRecipe(
     customServings,
   );
 
-  return {
-    meal_name: selected_meal.meal_name,
-    meal_description: selected_meal.meal_description,
-    cuisine_type: selected_meal.cuisine_type || built.cuisine_type,
-    prep_time_minutes: selected_meal.prep_time_minutes || built.prep_time_minutes,
+  const settled = settleNutrition({ meal_mode: "cook", meal_name: selected_meal.meal_name }, {
     calories: macros.calories || built.calories,
     protein_g: macros.protein_g || built.protein_g,
     carbs_g: macros.carbs_g || built.carbs_g,
     fat_g: macros.fat_g || built.fat_g,
     fiber_g: macros.fiber_g || built.fiber_g,
+  }, { calories: built.calories, protein_g: built.protein_g, carbs_g: built.carbs_g, fat_g: built.fat_g, fiber_g: built.fiber_g });
+  if (settled.problems.length) console.warn("[swap-meal] nutrition left empty", JSON.stringify({ meal: selected_meal.meal_name, problems: settled.problems }));
+  // The family typed this name, so only the description is tidied.
+  return {
+    meal_name: selected_meal.meal_name,
+    meal_description: cleanMealText({ meal_mode: "cook", meal_description: selected_meal.meal_description }).meal_description,
+    cuisine_type: selected_meal.cuisine_type || built.cuisine_type,
+    prep_time_minutes: selected_meal.prep_time_minutes || built.prep_time_minutes,
+    ...settled.macros,
     ingredients: built.ingredients,
     instructions: built.instructions,
   };

@@ -64,11 +64,11 @@ describe("leftover nights after their dinner is swapped", () => {
     expect(patch.instructions.join(" ")).not.toMatch(/bolognese/i);
     expect(notice).toBe("Sunday's leftovers now come from Chicken & Zucchini Alfredo Penne.");
 
-    // Groceries: the week buys the new dinner once, at the same quantities as the dinner itself, and nothing of the old one.
+    // Groceries: the new dinner is bought for both nights (the cook night and its leftover night), and nothing of the old one.
     const after = week.map((d) => (d.day_of_week === 5 ? { ...d, ...alfredo } : d.day_of_week === 6 ? { ...d, ...patch } : d));
     const list = buildGroceryListFromDays(after as any);
-    const onlyDinner = buildGroceryListFromDays([alfredo] as any);
-    expect(list).toEqual(onlyDinner);
+    const twoDinners = buildGroceryListFromDays([alfredo, { ...alfredo, day_of_week: 4 }] as any);
+    expect(list).toEqual(twoDinners);
     expect(list.map((g) => g.item_name.toLowerCase())).not.toContain("ground beef");
   });
 
@@ -140,13 +140,13 @@ describe("leftover names in a regenerated week", () => {
     expect(copyLeftoverSources(fresh, kept)[0]).toMatchObject({ meal_name: "Leftover Turkey Chili", calories: 480, leftover_source_day: 2 });
   });
 
-  it("keeps a name that already refers to its source, and free-form names", () => {
+  it("names every leftover night after the dinner it reuses, never an invented name", () => {
     const cooked = { day_of_week: 0, meal_mode: "cook", meal_name: "Hidden Veggie Spaghetti Bolognese" };
     const out = copyLeftoverSources([
       cooked,
       { day_of_week: 1, meal_mode: "leftovers", meal_name: "Leftover Spaghetti Bolognese" },
       { day_of_week: 2, meal_mode: "leftovers", meal_name: "Fridge clean-out night" },
     ]);
-    expect(out.map((d) => d.meal_name)).toEqual(["Hidden Veggie Spaghetti Bolognese", "Leftover Spaghetti Bolognese", "Fridge clean-out night"]);
+    expect(out.map((d) => d.meal_name)).toEqual(["Hidden Veggie Spaghetti Bolognese", "Leftover Hidden Veggie Spaghetti Bolognese", "Leftover Hidden Veggie Spaghetti Bolognese"]);
   });
 });

@@ -4,7 +4,7 @@
 // Leftover nights buy nothing: groceries come from cook nights only, at
 // household servings, exactly as the generator saves them.
 
-import { findLeftoverSource, type LeftoverDay } from "./leftovers.ts";
+import { findLeftoverSource, leftoverDescriptionOf, LEFTOVER_PREP_MINUTES, type LeftoverDay } from "./leftovers.ts";
 
 export const FOLLOW_DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -20,6 +20,7 @@ export interface LeftoverPatch {
   meal_name: string;
   meal_description: string;
   cuisine_type: string | null;
+  prep_time_minutes: number;
   calories: number | null;
   protein_g: number | null;
   carbs_g: number | null;
@@ -56,14 +57,15 @@ export function leftoverPatchFor(leftover: FollowDay, source: FollowDay): Leftov
   const meal = stripLeftover(source.meal_name);
   return {
     meal_name: leftoverNameFor(meal),
-    meal_description: `Leftovers from ${FOLLOW_DAY_NAMES[source.day_of_week] ?? "this week"}'s ${meal}. Nothing to cook tonight.`,
+    meal_description: leftoverDescriptionOf(source),
+    prep_time_minutes: LEFTOVER_PREP_MINUTES,
     cuisine_type: source.cuisine_type ?? leftover.cuisine_type ?? null,
-    calories: source.calories ?? leftover.calories ?? null,
-    protein_g: source.protein_g ?? leftover.protein_g ?? null,
-    carbs_g: source.carbs_g ?? leftover.carbs_g ?? null,
-    fat_g: source.fat_g ?? leftover.fat_g ?? null,
-    fiber_g: source.fiber_g ?? leftover.fiber_g ?? null,
-    ingredients: source.ingredients ?? leftover.ingredients ?? null,
+    calories: source.calories ?? null,
+    protein_g: source.protein_g ?? null,
+    carbs_g: source.carbs_g ?? null,
+    fat_g: source.fat_g ?? null,
+    fiber_g: source.fiber_g ?? null,
+    ingredients: source.ingredients ?? null,
     instructions: [`Reheat the ${meal} until hot all the way through.`, "Serve and enjoy. Nothing to cook tonight."],
     leftover_source_day: source.day_of_week,
   };

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -32,7 +32,7 @@ import RetroCheckInDialog from "@/components/planner/RetroCheckInDialog";
 import { DAYS, type PlanDay, type WeeklyPlan, type FeedbackType, type MealMode } from "@/components/planner/types";
 import { resolvePerServingMacros } from "@/lib/nutrition";
 import { staleLeftoverNotice } from "../../supabase/functions/_shared/leftoverFollow";
-import { formatStartDay, formatWeekRange, getLocalDateString, isPlanCurrentWeek, isPlanFutureWeek } from "@/lib/weekDates";
+import { formatStartDay, formatWeekRange, getLocalDateString, getMondayForDate, isPlanCurrentWeek, isPlanFutureWeek } from "@/lib/weekDates";
 import { countSetupNights } from "@/lib/nightCounts";
 import { toPossessive } from "@/lib/possessive";
 import { PlannerSkeleton } from "@/components/PageSkeletons";
@@ -45,6 +45,7 @@ import NextWeekOneTapCard from "@/components/planner/NextWeekOneTapCard";
 import WeekRecapCard from "@/components/planner/WeekRecapCard";
 import { useWeekRecap } from "@/hooks/useWeekRecap";
 import { addDaysToDateString } from "@/lib/weekDates";
+import { isCheckInFirst, weekSwitchLabel, weekToOpen } from "@/lib/plannerLayout";
 import { useBilling, useRefreshBillingAfterCheckout } from "@/hooks/useBilling";
 import { getStripeEnvironment } from "@/lib/stripe";
 import { isBillingRequiredError } from "@/lib/billingErrors";
@@ -99,6 +100,9 @@ const Planner = () => {
   const [needsNewPlan, setNeedsNewPlan] = useState(false);
   const [hasAnyPriorPlan, setHasAnyPriorPlan] = useState(false);
   const [hasNextWeekPlan, setHasNextWeekPlan] = useState(false);
+  const [hasThisWeekPlan, setHasThisWeekPlan] = useState(false);
+  // The week the family is looking at; reloads stay on it. Unset until the first load decides.
+  const viewedWeekRef = useRef<string | undefined>(undefined);
   const [adjustingOneTap, setAdjustingOneTap] = useState<OneTapPlanCase | null>(null);
   const [showReplanSetup, setShowReplanSetup] = useState(false);
   const [showReplanConfirm, setShowReplanConfirm] = useState(false);
@@ -242,14 +246,20 @@ const Planner = () => {
     }
     const hadPlan = (planHistory?.length ?? 0) > 0;
     setHasAnyPriorPlan(hadPlan);
-    setHasNextWeekPlan(planHistory?.some((p) => p.week_start === getLocalDateString(nextMonday)) ?? false);
+    const nextMondayStr = getLocalDateString(nextMonday);
+    const nextWeekExists = planHistory?.some((p) => p.week_start === nextMondayStr) ?? false;
+    setHasNextWeekPlan(nextWeekExists);
+    setHasThisWeekPlan(planHistory?.some((p) => p.week_start === thisMondayStr) ?? false);
+    const firstOpen = !requestedWeek && !viewedWeekRef.current;
+    if (requestedWeek) viewedWeekRef.current = requestedWeek;
+    const targetWeek = requestedWeek ?? viewedWeekRef.current ?? thisMondayStr;
 
     // First try to find a plan for exactly this week
     let { data: plans } = await supabase
       .from("weekly_plans")
       .select("*")
       .eq("household_id", household.id)
-      .eq("week_start", requestedWeek ?? thisMondayStr)
+      .eq("week_start", targetWeek)
       .order("created_at", { ascending: false })
       .limit(1);
 
@@ -304,7 +314,18 @@ const Planner = () => {
           fbResult.data.forEach((f: any) => { if (f.plan_day_id) fbMap[f.plan_day_id] = f.feedback; });
           setDayFeedback(fbMap);
         }
-        setCheckedInDays(loggedPlanDayIds(p.week_start, planDays as any[], loggedRows ?? []));
+        const loggedIds = loggedPlanDayIds(p.week_start, planDays as any[], loggedRows ?? []);
+        setCheckedInDays(loggedIds);
+        if (firstOpen && p.week_start === thisMondayStr) {
+          viewedWeekRef.current = thisMondayStr;
+          const open = weekToOpen({
+            todayDow: actualTodayDow,
+            thisWeekStart: thisMondayStr,
+            nextWeekExists,
+            remainingUnloggedDows: planDays.filter((d: any) => !loggedIds.has(d.id)).map((d: any) => d.day_of_week),
+          });
+          if (open !== thisMondayStr) return loadPlan(open);
+        }
       }
     } else {
       setNeedsNewPlan(true);
@@ -490,7 +511,14 @@ const Planner = () => {
         setGenerationMessage("Your weekly plan is ready.");
       }
 
-      await Promise.all([loadPlan(), refreshHousehold(), loadCarriedMeals()]);
+      const madeNextWeek = oneTapCase === "upcoming_week" || setupData?.weekTarget === "next_week";
+      const thisMondayForLoad = getMondayForDate(getLocalDateString());
+      // Open the week that was just created, so "Next week is ready" shows next week.
+      await Promise.all([
+        loadPlan(madeNextWeek ? addDaysToDateString(thisMondayForLoad, 7) : thisMondayForLoad),
+        refreshHousehold(),
+        loadCarriedMeals(),
+      ]);
       if (isFirstPlan) setFirstPlanTrialPending(true);
       setAdjustingOneTap(null);
       const nextWeekMade = oneTapCase === "upcoming_week" || setupData?.weekTarget === "next_week";
@@ -764,6 +792,59 @@ const Planner = () => {
   const showOneTapCard = oneTapCase && (oneTapCase === "upcoming_week" || needsNewPlan)
     && !adjustingOneTap && !showReplanSetup;
 
+  // Before 6 PM the plan leads and the check-in sits below it; in the evening the check-in leads.
+  const checkInFirst = isCheckInFirst(new Date(), !!generationMessage);
+  const checkInBlock = plan && household && planIsCurrentWeek ? (
+    <>
+          <div className="mb-4">
+            <TonightsEasiestWin
+              householdId={household.id}
+              todayDow={todayDow}
+              todayDay={days.find((d) => d.day_of_week === todayDow) || null}
+              yesterdayDay={days.find((d) => d.day_of_week === (todayDow + 6) % 7) || null}
+              checkedIn={(() => {
+                const td = days.find((d) => d.day_of_week === todayDow);
+                return td ? checkedInDays.has(td.id) : false;
+              })()}
+              onLogRequest={() => {
+                const el = document.getElementById("tonight-checkin");
+                el?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }}
+            />
+          </div>
+
+          <div className="mb-4" id="tonight-checkin">
+            <DailyDinnerCard
+              todayDay={days.find((d) => d.day_of_week === todayDow) || null}
+              yesterdayDay={todayDow > 0 ? days.find((d) => d.day_of_week === todayDow - 1) || null : null}
+              days={days}
+              weekStart={plan.week_start}
+              planId={plan.id}
+              householdId={household.id}
+              checkedIn={(() => {
+                const td = days.find((d) => d.day_of_week === todayDow);
+                return td ? checkedInDays.has(td.id) : false;
+              })()}
+              yesterdayCheckedIn={(() => {
+                if (todayDow === 0) return true;
+                const yd = days.find((d) => d.day_of_week === todayDow - 1);
+                return yd ? checkedInDays.has(yd.id) : true;
+              })()}
+              checkedInDays={checkedInDays}
+              dayFeedback={dayFeedback}
+              onCheckedIn={markLogged}
+              onFeedback={submitFeedback}
+              onDaysUpdated={(nextDays) => setDays(nextDays)}
+              onCarriedMealsChanged={() => void loadCarriedMeals()}
+              onLeftoversOrphaned={(dayIds) => void replaceOrphanedLeftovers(dayIds)}
+            />
+          </div>
+    </>
+  ) : null;
+  const thisWeekStart = getMondayForDate(getLocalDateString());
+  const nextWeekStart = addDaysToDateString(thisWeekStart, 7);
+  const showWeekSwitch = hasThisWeekPlan && hasNextWeekPlan && !!plan;
+
   return (
     <AppLayout>
       <div className="max-w-5xl mx-auto overflow-x-hidden w-full">
@@ -781,6 +862,24 @@ const Planner = () => {
             ) : undefined
           }
         />
+
+        {showWeekSwitch && plan && (
+          <div className="mb-4 flex gap-1 rounded-xl border border-border/60 bg-card/80 p-1" role="group" aria-label="Choose a week">
+            {([["this", thisWeekStart], ["next", nextWeekStart]] as const).map(([kind, start]) => (
+              <Button
+                key={kind}
+                type="button"
+                size="sm"
+                variant={plan.week_start === start ? "default" : "ghost"}
+                aria-pressed={plan.week_start === start}
+                className="h-9 flex-1 rounded-lg px-2 text-xs sm:text-sm"
+                onClick={() => { if (plan.week_start !== start) { setGenerationMessage(""); void loadPlan(start); } }}
+              >
+                {weekSwitchLabel(kind, start)}
+              </Button>
+            ))}
+          </div>
+        )}
 
         {billing.subscription?.status === "trialing" && billing.trialDaysLeft > 0 && (
           <p className="mb-4 text-sm text-muted-foreground">
@@ -935,55 +1034,7 @@ const Planner = () => {
           </div>
         )}
 
-        {/* 0. Tonight's easiest win — fastest path to a logged dinner */}
-        {plan && household && planIsCurrentWeek && (
-          <div className="mb-4">
-            <TonightsEasiestWin
-              householdId={household.id}
-              todayDow={todayDow}
-              todayDay={days.find((d) => d.day_of_week === todayDow) || null}
-              yesterdayDay={days.find((d) => d.day_of_week === (todayDow + 6) % 7) || null}
-              checkedIn={(() => {
-                const td = days.find((d) => d.day_of_week === todayDow);
-                return td ? checkedInDays.has(td.id) : false;
-              })()}
-              onLogRequest={() => {
-                const el = document.getElementById("tonight-checkin");
-                el?.scrollIntoView({ behavior: "smooth", block: "center" });
-              }}
-            />
-          </div>
-        )}
-
-        {/* 1. Tonight's Dinner card */}
-        {plan && household && planIsCurrentWeek && (
-          <div className="mb-4" id="tonight-checkin">
-            <DailyDinnerCard
-              todayDay={days.find((d) => d.day_of_week === todayDow) || null}
-              yesterdayDay={todayDow > 0 ? days.find((d) => d.day_of_week === todayDow - 1) || null : null}
-              days={days}
-              weekStart={plan.week_start}
-              planId={plan.id}
-              householdId={household.id}
-              checkedIn={(() => {
-                const td = days.find((d) => d.day_of_week === todayDow);
-                return td ? checkedInDays.has(td.id) : false;
-              })()}
-              yesterdayCheckedIn={(() => {
-                if (todayDow === 0) return true;
-                const yd = days.find((d) => d.day_of_week === todayDow - 1);
-                return yd ? checkedInDays.has(yd.id) : true;
-              })()}
-              checkedInDays={checkedInDays}
-              dayFeedback={dayFeedback}
-              onCheckedIn={markLogged}
-              onFeedback={submitFeedback}
-              onDaysUpdated={(nextDays) => setDays(nextDays)}
-              onCarriedMealsChanged={() => void loadCarriedMeals()}
-              onLeftoversOrphaned={(dayIds) => void replaceOrphanedLeftovers(dayIds)}
-            />
-          </div>
-        )}
+        {checkInFirst && checkInBlock}
 
         {/* Carried to next week list */}
         {carriedMeals.length > 0 && (
@@ -1095,6 +1146,8 @@ const Planner = () => {
             ))}
           </div>
         )}
+
+        {!checkInFirst && checkInBlock && <div className="mt-4">{checkInBlock}</div>}
 
         {/* 4. Reality Score & Insights */}
         {plan && (
