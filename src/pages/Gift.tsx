@@ -7,6 +7,7 @@ import { GiftTicket } from "@/components/gift/GiftTicket";
 import LandingHeader from "@/components/landing/LandingHeader";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
 import {
+  DEFAULT_GIFT_AUDIENCE,
   DEFAULT_GIFT_PACKAGE_ID,
   GIFT_AUDIENCES,
   GIFT_MESSAGE_MAX,
@@ -20,8 +21,10 @@ import {
   giftArrivalText,
   giftCardText,
   giftCtaLabel,
+  giftPackageAfterAudience,
   giftPackageById,
   giftStickyLine,
+  giftTicketSender,
   giftSummary,
   isChristmasDeliveryAvailable,
   isGiftFormComplete,
@@ -102,8 +105,9 @@ const Gift = () => {
   const christmas = useMemo(() => isChristmasDeliveryAvailable(), []);
   const tomorrow = useMemo(() => chicagoDate(new Date(Date.now() + 24 * 60 * 60 * 1000)), []);
 
-  const [audience, setAudience] = useState<GiftAudience>("kids");
+  const [audience, setAudience] = useState<GiftAudience>(DEFAULT_GIFT_AUDIENCE);
   const [packageId, setPackageId] = useState<GiftPackageId>(DEFAULT_GIFT_PACKAGE_ID);
+  const [packagePicked, setPackagePicked] = useState(false);
   const [delivery, setDelivery] = useState<GiftDelivery>(christmas ? "christmas" : "now");
   const [deliveryDate, setDeliveryDate] = useState(tomorrow);
   const [toName, setToName] = useState("");
@@ -120,6 +124,7 @@ const Gift = () => {
   const aud = GIFT_AUDIENCES[audience];
   const pkg = giftPackageById(packageId)!;
   const { message, fromName, closing } = giftCardText(audience, { message: customMessage, from: customFrom });
+  const ticketFromName = giftTicketSender(audience, fromName);
   const complete = isGiftFormComplete({ toName, email, fromName });
   const giftLabel = giftCtaLabel(pkg);
 
@@ -170,7 +175,10 @@ const Gift = () => {
           ? on ? "border-[#FBF7EE] bg-[#FBF7EE] text-[#223A2D]" : "border-[#F5EFE2]/40 bg-transparent text-[#F5EFE2]"
           : on ? "border-[#2F4F3E] bg-[#2F4F3E] text-[#FBF7EE]" : "border-[#D8CFBE] bg-white text-[#1E2A23]";
         return (
-          <button key={key} type="button" aria-pressed={on} onClick={() => setAudience(key)} className={`${dark ? "h-11" : "h-12"} rounded-[10px] border px-4 text-[15px] font-medium ${tone} ${FOCUS}`}>
+          <button key={key} type="button" aria-pressed={on} onClick={() => {
+            setAudience(key);
+            setPackageId((current) => giftPackageAfterAudience(key, current, packagePicked));
+          }} className={`${dark ? "h-11" : "h-12"} rounded-[10px] border px-4 text-[15px] font-medium ${tone} ${FOCUS}`}>
             {GIFT_AUDIENCES[key].label}
           </button>
         );
@@ -201,7 +209,7 @@ const Gift = () => {
 
         <div className="mx-auto mt-6 flex max-w-[1200px] flex-wrap items-center gap-14 md:mt-10">
           <div className="min-w-0 flex-[1.45_1_560px]">
-            <p className="m-0 text-sm font-medium text-[#E4D3AE] md:text-[15px]">A thoughtful Christmas gift for busy families</p>
+            <p className="m-0 text-sm font-medium text-[#E4D3AE] md:text-[15px]">A thoughtful Christmas gift for any busy family</p>
             <h1 className="mt-3.5 max-w-[680px] whitespace-pre-line text-[34px] font-semibold leading-[1.06] tracking-[-0.02em] text-[#FBF7EE] [text-wrap:balance] md:mt-[18px] md:text-[50px]" style={serif}>{aud.h}</h1>
             <p className="mt-4 max-w-[520px] text-base leading-[1.55] text-[#F5EFE2]/85 md:mt-5 md:text-[19px]">{aud.b}</p>
             <div className="mt-[30px] hidden flex-wrap items-center gap-1.5 md:flex">
@@ -218,7 +226,7 @@ const Gift = () => {
               <img src={GIFT_HERO_PHOTO} alt="A family making dinner together" className="aspect-[4/5] w-full rounded-[26px] object-cover" />
             ) : (
               <div className="mx-auto w-full max-w-[480px] rotate-[1.5deg]">
-                <GiftTicket toName={toName.trim()} fromName={fromName} message={message} closing={closing} months={pkg.months} sealTop={when.top} sealBottom={when.bottom} code="FFOS-XXXX-XXXX" notch="#2F4F3E" />
+                <GiftTicket toName={toName.trim()} fromName={ticketFromName} message={message} closing={closing} months={pkg.months} sealTop={when.top} sealBottom={when.bottom} code="FFOS-XXXX-XXXX" notch="#2F4F3E" />
               </div>
             )}
           </div>
@@ -230,7 +238,7 @@ const Gift = () => {
           <img src={GIFT_HERO_PHOTO} alt="A family making dinner together" className="aspect-[4/3] w-full rounded-[22px] object-cover" />
         ) : (
           <div className="mx-auto w-full max-w-[480px] rotate-[1.5deg]">
-            <GiftTicket toName={toName.trim()} fromName={fromName} message={message} closing={closing} months={pkg.months} sealTop={when.top} sealBottom={when.bottom} code="FFOS-XXXX-XXXX" />
+            <GiftTicket toName={toName.trim()} fromName={ticketFromName} message={message} closing={closing} months={pkg.months} sealTop={when.top} sealBottom={when.bottom} code="FFOS-XXXX-XXXX" />
           </div>
         )}
       </div>
@@ -308,7 +316,7 @@ const Gift = () => {
           {GIFT_PACKAGES.map((p) => {
             const on = p.id === packageId;
             return (
-              <button key={p.id} type="button" aria-pressed={on} onClick={() => setPackageId(p.id)}
+              <button key={p.id} type="button" aria-pressed={on} onClick={() => { setPackageId(p.id); setPackagePicked(true); }}
                 className={`flex items-center justify-between gap-3 rounded-[14px] p-4 text-left text-[#1E2A23] md:block md:rounded-[18px] md:px-6 md:pb-[22px] md:pt-6 ${on ? "border-2 border-[#2F4F3E] bg-[#FBF7EE] shadow-[0_16px_34px_-24px_rgba(16,32,24,.6)]" : "border border-[#D8CFBE] bg-white"} ${FOCUS}`}>
                 <span className="block min-w-0">
                   <span className="block text-base font-semibold">{p.label}</span>
@@ -367,7 +375,7 @@ const Gift = () => {
           <p className="mt-3 text-center text-[15px] text-[#4F544E]">Plus sales tax at checkout. Secure payment by Stripe. A copy of the card comes to your inbox.</p>
         </form>
         <div className="min-w-0 md:sticky md:top-6 md:flex-[0_1_440px]">
-          <GiftTicket toName={toName.trim()} fromName={fromName} message={message} closing={closing} months={pkg.months} sealTop={when.top} sealBottom={when.bottom} code="FFOS-XXXX-XXXX" />
+          <GiftTicket toName={toName.trim()} fromName={ticketFromName} message={message} closing={closing} months={pkg.months} sealTop={when.top} sealBottom={when.bottom} code="FFOS-XXXX-XXXX" />
           <p className="mt-3.5 text-center text-sm text-[#5A5E57]">{pkg.label} for {toName.trim() || "them"}, {pkg.price} plus tax, paid once</p>
         </div>
       </section>

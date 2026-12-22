@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_GIFT_AUDIENCE,
+  GIFT_AUDIENCES,
   GIFT_CODE_PATTERN,
   GIFT_PACKAGES,
   GIFT_PAID_PLAN_MESSAGE,
@@ -14,8 +16,10 @@ import {
   giftCtaLabel,
   giftDeferredTrialEnd,
   giftEndingEmailKey,
+  giftPackageAfterAudience,
   giftPackageById,
   giftRecipientEmailKey,
+  giftTicketSender,
   giftRedeemLink,
   handleGiftPaid,
   isChristmasDeliveryAvailable,
@@ -230,11 +234,28 @@ describe("gift ending reminder", () => {
 });
 
 describe("gift page form", () => {
+  it("orders the recipient options and defaults to a friend with kids", () => {
+    expect(Object.keys(GIFT_AUDIENCES)).toEqual(["friendKids", "coworker", "kids", "partner"]);
+    expect(DEFAULT_GIFT_AUDIENCE).toBe("friendKids");
+    expect(GIFT_AUDIENCES.friendKids).toMatchObject({ label: "A friend with kids", h: "Know a parent who's always asking what's for dinner?", from: "", closing: "Merry Christmas," });
+    expect(GIFT_AUDIENCES.coworker).toMatchObject({ label: "A coworker", bandH: "Better than another mug.", from: "", closing: "Happy holidays," });
+  });
   it("suggests a note and signature for the audience, and keeps what the buyer wrote", () => {
+    expect(giftCardText("friendKids", { message: null, from: null })).toMatchObject({ message: "This has made our weeknights so much easier. Thought it might help yours too.", fromName: "", closing: "Merry Christmas," });
     expect(giftCardText("kids", { message: null, from: null })).toMatchObject({ fromName: "Mom and Dad", closing: "Merry Christmas," });
     expect(giftCardText("partner", { message: null, from: null })).toMatchObject({ fromName: "Alex", closing: "With love," });
     expect(giftCardText("partner", { message: "My own words", from: "Grandma" })).toMatchObject({ message: "My own words", fromName: "Grandma" });
-    expect(giftCardText("friend", { message: "", from: null }).message).toBe("");
+    expect(giftCardText("friendKids", { message: "", from: null }).message).toBe("");
+  });
+  it("uses a display-only sender fallback until the buyer signs the card", () => {
+    expect(giftTicketSender("friendKids", "")).toBe("From a friend");
+    expect(giftTicketSender("friendKids", "Sam")).toBe("Sam");
+    expect(giftTicketSender("coworker", "")).toBe("");
+  });
+  it("suggests three months for a coworker without overriding a buyer's package choice", () => {
+    expect(giftPackageAfterAudience("coworker", "gift_6_months", false)).toBe("gift_3_months");
+    expect(giftPackageAfterAudience("coworker", "gift_12_months", true)).toBe("gift_12_months");
+    expect(giftPackageAfterAudience("friendKids", "gift_6_months", false)).toBe("gift_6_months");
   });
   it("needs a name, a real email and a signature before paying", () => {
     expect(isGiftFormComplete({ toName: "Priya", email: "priya@example.com", fromName: "Mom" })).toBe(true);
