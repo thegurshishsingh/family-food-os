@@ -7,6 +7,7 @@ import { StripeEmbeddedCheckout } from "@/components/StripeEmbeddedCheckout";
 import { availableBillingPrices, checkoutOffer, checkoutTermsLine, formatBillingPrice, giftDeferredTrialEnd } from "@/lib/billing";
 import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
 import { createCheckoutSecretCache, requestCheckoutSecret } from "@/lib/checkoutSession";
+import { track } from "@/lib/metaPixel";
 
 interface TrialPickerDialogProps {
   open: boolean;
@@ -27,6 +28,10 @@ export function TrialPickerDialog({ open, onOpenChange, subscriptionStatus, gift
   const prices = useMemo(() => availableBillingPrices(), [open]);
   const [selectedPriceId, setSelectedPriceId] = useState(prices[0]?.id ?? "");
   const [checkoutPriceId, setCheckoutPriceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (checkoutPriceId) track("InitiateCheckout");
+  }, [checkoutPriceId]);
 
   useEffect(() => {
     if (open) {

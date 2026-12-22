@@ -46,7 +46,7 @@ const PrivacyPolicy = () => {
             <h1 className="text-3xl md:text-5xl font-serif font-semibold text-foreground tracking-tight leading-[1.1] mb-4">
               Privacy Policy
             </h1>
-            <p className="text-sm text-muted-foreground">Last updated: November 29, 2026</p>
+            <p className="text-sm text-muted-foreground">Last updated: December 22, 2026</p>
             <p className="text-sm text-muted-foreground mt-1">
               Operated by Family Food OS, Texas
             </p>
@@ -159,6 +159,12 @@ const PrivacyPolicy = () => {
                 and expires within 7 days. When you sign in to Family Food OS, your browser also
                 stores your sign-in session so you stay logged in.
               </p>
+              <p>
+                We use the Meta Pixel to measure our ads, and you can manage this through{" "}
+                <a href="https://www.facebook.com/adpreferences" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
+                  Meta's ad preferences
+                </a>.
+              </p>
             </section>
 
             <section className="space-y-3">
@@ -201,8 +207,8 @@ const PrivacyPolicy = () => {
                 We do not sell your data
               </h2>
               <p>
-                We do not sell your personal information, and we do not share it with third parties
-                for advertising or ad targeting.
+                We do not sell your personal information. The Meta Pixel shares site activity with
+                Meta to measure our ads, as described above.
               </p>
             </section>
 

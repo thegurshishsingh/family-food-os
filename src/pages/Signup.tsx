@@ -10,6 +10,7 @@ import Logo from "@/components/Logo";
 import { useToast } from "@/hooks/use-toast";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
 import { isExistingAccountSignup, loginHrefFor, resendToastCopy } from "@/lib/signupResult";
+import { trackOnce } from "@/lib/metaPixel";
 import {
   PRIMARY_CTA_HREF,
   PRIMARY_CTA_LABEL,
@@ -92,6 +93,7 @@ const Signup = () => {
       setPassword("");
       return;
     }
+    if (data.user?.id) trackOnce(`registration_${data.user.id}`, "CompleteRegistration");
     if (!data.session) {
       setPendingEmail(email.trim());
       setResendCooldown(60);

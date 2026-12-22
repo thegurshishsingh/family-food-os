@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StripeEmbeddedCheckout } from "@/components/StripeEmbeddedCheckout";
@@ -31,6 +31,7 @@ import {
   requestGiftCheckout,
   resolveDeliverAt,
 } from "@/lib/gifts";
+import { track, trackGiftPurchaseOnce } from "@/lib/metaPixel";
 
 const serif = { fontFamily: "Fraunces, serif" };
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-[#C8A96A]";
@@ -75,6 +76,15 @@ const shortDate = (date: string) =>
 
 function GiftSuccess() {
   const summary = giftSummary.read();
+  const purchasedPackage = giftPackageById(summary?.packageId);
+  useEffect(() => {
+    if (!summary?.giftId || !purchasedPackage) return;
+    trackGiftPurchaseOnce(summary.giftId, {
+      value: purchasedPackage.amountCents / 100,
+      currency: "USD",
+      content_name: `${purchasedPackage.label} gift`,
+    });
+  }, [summary?.giftId, purchasedPackage]);
   return (
     <>
       <LandingHeader />
@@ -153,7 +163,7 @@ const Gift = () => {
       return;
     }
     setProblem(null);
-    giftSummary.save({ toName: toName.trim(), arrival: giftArrivalText(deliverAt) });
+    giftSummary.save({ toName: toName.trim(), arrival: giftArrivalText(deliverAt), packageId });
     setOrder({
       packageId,
       recipientName: toName.trim(),
@@ -164,6 +174,10 @@ const Gift = () => {
       ...(delivery === "date" && { deliveryDate }),
     });
   };
+
+  useEffect(() => {
+    if (order) track("InitiateCheckout");
+  }, [order]);
 
   if (params.get("paid")) return <GiftSuccess />;
 

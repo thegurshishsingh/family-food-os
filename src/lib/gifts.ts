@@ -50,6 +50,8 @@ export async function requestGiftCheckout(order: GiftOrder, returnUrl: string): 
     body: { ...order, returnUrl, environment: getStripeEnvironment() },
   });
   if (error || !data?.clientSecret) throw new Error(data?.message || error?.message || "Could not start checkout");
+  const summary = giftSummary.read();
+  if (summary && data.giftId) giftSummary.save({ ...summary, packageId: order.packageId, giftId: data.giftId });
   return data.clientSecret;
 }
 
@@ -74,11 +76,12 @@ export function pendingGiftRedirect(input: { signedIn: boolean; pendingCode: str
 }
 
 const SUMMARY_KEY = "ffos_gift_summary";
+interface GiftSummary { toName: string; arrival: string; packageId?: GiftPackageId; giftId?: string }
 export const giftSummary = {
-  save(summary: { toName: string; arrival: string }) {
+  save(summary: GiftSummary) {
     try { sessionStorage.setItem(SUMMARY_KEY, JSON.stringify(summary)); } catch { /* storage unavailable */ }
   },
-  read(): { toName: string; arrival: string } | null {
+  read(): GiftSummary | null {
     try { return JSON.parse(sessionStorage.getItem(SUMMARY_KEY) ?? "null"); } catch { return null; }
   },
 };

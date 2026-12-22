@@ -6,8 +6,9 @@ import PendingSyncIndicator from "@/components/PendingSyncIndicator";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { captureFirstTouch } from "@/lib/study-attribution";
+import { loadMetaPixel, track } from "@/lib/metaPixel";
 import StudyChannelRedirect from "./pages/StudyChannelRedirect";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { recordAccountCreated } from "@/lib/signupAttribution";
@@ -49,6 +50,15 @@ const AppRoutes = () => {
   usePushOpenTracker();
   usePushTimezoneSync();
   const location = useLocation();
+  const firstPage = useRef(true);
+  useEffect(() => {
+    void loadMetaPixel();
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    track("PageView");
+  }, [location.pathname]);
   useEffect(() => {
     captureFirstTouch(location.search, location.pathname, document.referrer);
   }, [location.search, location.pathname]);

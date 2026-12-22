@@ -17,6 +17,7 @@ import { buildFastFirstPlanSetup, buildWeekendFollowUpPlanSetup } from "@/lib/fa
 import { getLocalDateString } from "@/lib/weekDates";
 import { createHouseholdIfMissing, findHousehold } from "@/lib/householdLoad";
 import { getStripeEnvironment } from "@/lib/stripe";
+import { trackOnce } from "@/lib/metaPixel";
 
 const CUISINES = ["Italian", "Mexican", "Chinese", "Japanese", "Indian", "Thai", "Mediterranean", "American", "Korean", "French", "Middle Eastern", "Vietnamese"];
 const DIETARY = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Keto", "Paleo", "Halal", "Kosher", "Low-sodium", "Nut-free"];
@@ -52,7 +53,15 @@ const Onboarding = () => {
       if (!user) return;
       try {
         const hh = await findHousehold(user.id);
-        if (hh) navigate("/planner", { replace: true });
+        if (hh) {
+          navigate("/planner", { replace: true });
+          return;
+        }
+        const provider = user.app_metadata.provider;
+        const accountAge = Date.now() - Date.parse(user.created_at ?? "");
+        if (provider && provider !== "email" && accountAge <= 15 * 60 * 1000) {
+          trackOnce(`registration_${user.id}`, "CompleteRegistration");
+        }
       } catch (err) {
         toast({ variant: "destructive", title: "Couldn't load your household", description: err instanceof Error ? err.message : "Please try again." });
       }

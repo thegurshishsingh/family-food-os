@@ -51,6 +51,7 @@ import { getStripeEnvironment } from "@/lib/stripe";
 import { isBillingRequiredError } from "@/lib/billingErrors";
 import { TrialPickerDialog } from "@/components/billing/TrialPickerDialog";
 import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
+import { trackOnce } from "@/lib/metaPixel";
 
 type PlanType = "full_week" | "partial_week" | null;
 
@@ -122,7 +123,13 @@ const Planner = () => {
   const location = useLocation();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const checkoutSucceeded = searchParams.get("checkout") === "success";
+  const checkoutSessionId = searchParams.get("session_id");
   useRefreshBillingAfterCheckout(searchParams.get("checkout") === "success", billing.refresh);
+  useEffect(() => {
+    if (!checkoutSucceeded || billing.gift || billing.subscription?.status !== "trialing") return;
+    trackOnce(`start_trial_${checkoutSessionId ?? billing.subscription.id}`, "StartTrial", { value: 0, currency: "USD" });
+  }, [checkoutSucceeded, checkoutSessionId, billing.gift, billing.subscription?.status, billing.subscription?.id]);
 
   // Handle handoff from automatic first-plan generation after onboarding.
   useEffect(() => {
